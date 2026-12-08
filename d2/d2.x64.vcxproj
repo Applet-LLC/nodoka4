@@ -66,6 +66,12 @@
     <Inf2CatUseLocalTime>true</Inf2CatUseLocalTime>
     <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
     <SkipPackageVerification>true</SkipPackageVerification>
+    <!-- SignMode must be set as a plain MSBuild property here (WindowsDriver.common.targets
+         reads $(SignMode), not %(DriverSign.SignMode) item metadata - the latter is silently
+         ignored). Without this, $(EnableTestSign) defaults true and the build still applies
+         the local WDKTestCert regardless of what's set inside <DriverSign>. Release ships
+         unsigned; d.sign applies the real EV signature afterward. -->
+    <SignMode>Off</SignMode>
     <TargetName>nodokad2</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -90,7 +96,6 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <DriverSign>
-      <SignMode>TestSign</SignMode>
       <FileDigestAlgorithm>sha256</FileDigestAlgorithm>
     </DriverSign>
     <Link>

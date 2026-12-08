@@ -61,10 +61,13 @@ SIGREMOVER	= "C:\Users\applet\Documents\GitHub\nodoka\nodoka\tools\SigRemover.ex
 # rules		###############################################################
 
 # "all" must be the first target so nmake builds it by default
+# Driver .sys/.cat (TARGET_SYS) now ship unsigned from their own project build
+# (DriverSign SignMode=Off on Release configs, TestSign kept for Debug-only local
+# dev/debugging) and get the real "Applet LLC" EV signature here, same as TARGET_BIN.
 all: remove_sig
 		@echo [d.sign] signing start
-#		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN) $(TARGET_SYS)
 		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN)
+#		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN) $(TARGET_SYS)
 		@echo [d.sign] signing done
 
 # Remove existing signatures from user-mode binaries.

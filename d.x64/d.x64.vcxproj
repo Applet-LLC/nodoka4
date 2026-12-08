@@ -100,6 +100,11 @@
     <TargetName>nodokad</TargetName>
     <TimeStampServer>
     </TimeStampServer>
+    <!-- SignMode must be set as a plain MSBuild property (WindowsDriver.common.targets reads
+         $(SignMode), not %(DriverSign.SignMode) item metadata - the latter is silently ignored).
+         Without this, $(EnableTestSign) defaults true and the build still applies the local
+         WDKTestCert. Release ships unsigned; d.sign applies the real EV signature afterward. -->
+    <SignMode>Off</SignMode>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <RunInf2Cat>false</RunInf2Cat>
