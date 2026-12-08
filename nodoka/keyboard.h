@@ -9,6 +9,7 @@
 #include "misc.h"
 #include "driver.h"
 #include "stringtool.h"
+#include <bitset>
 #include <vector>
 #include <list>
 #include <map>
@@ -145,8 +146,8 @@ public:
 ///
 class Modifier
 {
-	///
-	typedef u_int64 MODIFIERS;
+	/// 128bit分の疑似モディファイヤービット。u_int64では枯渇したため拡張(MSVCは__int128非対応のためbitsetを使用)
+	typedef std::bitset<128> MODIFIERS;
 	///
 	MODIFIERS m_modifiers;
 	///
@@ -226,6 +227,7 @@ public:
 		Type_Katakana,  /// &lt;ASSIGN_MODIFIER&gt;
 		Type_Native,	/// &lt;ASSIGN_MODIFIER&gt;
 		Type_DP,		/// &lt;ASSIGN_MODIFIER&gt;
+		Type_TextSelected, /// &lt;ASSIGN_MODIFIER&gt; フォーカス中コントロールでテキストが範囲選択中か (SEL-)
 		Type_ASSIGN,	///
 
 		Type_end = Type_ASSIGN ///
@@ -304,12 +306,12 @@ public:
 	///
 	bool isPressed(Type i_type) const
 	{
-		return !!(m_modifiers & ((MODIFIERS(1)) << i_type));
+		return (m_modifiers & ((MODIFIERS(1)) << i_type)).any();
 	}
 	///
 	bool isDontcare(Type i_type) const
 	{
-		return !!(m_dontcares & ((MODIFIERS(1)) << i_type));
+		return (m_dontcares & ((MODIFIERS(1)) << i_type)).any();
 	}
 
 	/// stream output
@@ -318,8 +320,24 @@ public:
 	/// <
 	bool operator<(const Modifier &i_m) const
 	{
-		return m_modifiers < i_m.m_modifiers ||
-			   (m_modifiers == i_m.m_modifiers && m_dontcares < i_m.m_dontcares);
+		int c = compareBits(m_modifiers, i_m.m_modifiers);
+		if (c != 0)
+			return c < 0;
+		return compareBits(m_dontcares, i_m.m_dontcares) < 0;
+	}
+
+private:
+	/// std::bitset has no operator<, so compare from the MSB down (mirrors numeric ordering)
+	static int compareBits(const MODIFIERS &i_a, const MODIFIERS &i_b)
+	{
+		for (int i = static_cast<int>(MODIFIERS().size()) - 1; i >= 0; --i)
+		{
+			bool a = i_a[i];
+			bool b = i_b[i];
+			if (a != b)
+				return a ? 1 : -1;
+		}
+		return 0;
 	}
 };
 

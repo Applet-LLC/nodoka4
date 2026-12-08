@@ -75,6 +75,7 @@ public:
 	bool m_CheckModifier;
 	int m_CheckModifierTime;
 	bool m_UseTSF;
+	bool m_UseTextSelection;			// SEL- が1度でも使われていれば true (範囲選択検出を有効化)
 	int m_UseUnitID;					// rawinputによるUnitID切り替え機能有効無効
 	int m_UseKbdAddId;					// kbdaddidによるUnitID切り替え機能有効無効
 	int m_KEY_first;					// 初回設定
@@ -151,6 +152,7 @@ public:
 		  m_CheckModifier(false),
 		  m_CheckModifierTime(0),
 		  m_UseTSF(true),
+		  m_UseTextSelection(false),
 		  m_UseUnitID(0),
 		  m_UseKbdAddId(0),
 		  m_KEY_first(1),

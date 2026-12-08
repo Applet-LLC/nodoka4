@@ -70,7 +70,7 @@ Modifier::Modifier()
 	: m_modifiers(0),
 	  m_dontcares(0)
 {
-	ASSERT(Type_end <= (sizeof(MODIFIERS) * 8));
+	ASSERT(Type_end <= static_cast<int>(MODIFIERS().size()));
 	static const Type defaultDontCare[] =
 		{
 			Type_Up,
@@ -121,6 +121,7 @@ Modifier::Modifier()
 			Type_Katakana,
 			Type_Native,
 			Type_DP,
+			Type_TextSelected,
 		};
 	for (size_t i = 0; i < NUMBER_OF(defaultDontCare); ++i)
 		dontcare(defaultDontCare[i]);
@@ -214,6 +215,7 @@ tostream &operator<<(tostream &i_ost, const Modifier &i_m)
 			{Modifier::Type_Katakana, _T("IK-")},
 			{Modifier::Type_Native, _T("IJ-")},
 			{Modifier::Type_DP, _T("DP-")},
+			{Modifier::Type_TextSelected, _T("SEL-")},
 
 		};
 

@@ -337,6 +337,20 @@ private:
 	std::map<Key*, DWORD> m_comboKeyDownTimes; ///< per-key press timestamps for overlap ratio calc
 	bool m_comboZeroLatencyActive;   ///< true when key1 was output immediately in zero-latency mode
 
+	// Text selection detection worker (Issue #21, SEL- modifier). EM_GETSEL is tried
+	// synchronously (short SendMessageTimeout) in checkTextSelection(); when that is
+	// inconclusive, this worker asynchronously queries UI Automation so the keyboard
+	// hot path never blocks on a COM call.
+	HANDLE   m_textSelectionThreadHandle;
+	unsigned m_textSelectionThreadId;
+	HANDLE   m_textSelectionRequestEvent;        ///< auto-reset: main→worker: HWND changed, please re-check
+	bool volatile m_doTextSelectionForceTerminate;
+	CriticalSection m_csTextSelection;           ///< guards the fields below (shared with worker thread)
+	HWND m_textSelectionRequestHwnd;             ///< HWND last asked of the worker (throttle bookkeeping)
+	DWORD m_textSelectionLastRequestTick;        ///< GetTickCount() at the last request, for re-poll throttling
+	HWND m_textSelectionCachedHwnd;              ///< HWND the cached result below was computed for
+	bool m_textSelectionCachedHasSelection;      ///< cached UI Automation detection result
+
 	bool volatile m_isLogMode;					   /// is logging mode ?
 	bool volatile m_isEnabled;					   /// is enabled  ?
 	bool volatile m_isSynchronizing;			   /// is synchronizing ?
@@ -480,6 +494,13 @@ private:
 
 	/// check focus window
 	bool checkFocusWindow();
+
+	/// check if the focused control currently has a text selection (SEL- modifier, Issue #21)
+	bool checkTextSelection();
+
+	/// Text selection UI Automation worker thread
+	static unsigned int WINAPI textSelectionWorker(void *i_this);
+	void textSelectionWorker();
 
 	// rawinput for 複数キーボード
 	//		int getUnitID();

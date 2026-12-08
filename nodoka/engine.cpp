@@ -32,7 +32,13 @@
 #include <imm.h>
 #include <process.h>
 #include <vector>
+#include <shlwapi.h>  // StrStrI (SEL- text-selection class name match)
+#include <uiautomation.h> // IUIAutomation (SEL- text-selection UI Automation fallback)
 #pragma comment(lib, "version.lib")
+#pragma comment(lib, "UIAutomationCore.lib") // SEL- text-selection UI Automation fallback
+#pragma comment(lib, "ole32.lib")            // CoInitializeEx/CoCreateInstance
+#pragma comment(lib, "oleaut32.lib")         // BSTR (SysFreeString) used by UI Automation text ranges
+#pragma comment(lib, "uuid.lib")             // CLSID_CUIAutomation / IID_IUIAutomation* GUID definitions
 
 #ifndef MOUSEEVENTF_HWHEEL
 #define MOUSEEVENTF_HWHEEL 0x01000 /* hwheel button rolled */
@@ -168,6 +174,164 @@ restart:
 	m_hwndFocus = NULL;
 
 	return false;
+}
+
+// check if the focused control currently has a text selection (SEL- modifier, Issue #21)
+bool Engine::checkTextSelection()
+{
+	if (!m_setting || !m_setting->m_UseTextSelection)
+		return false;
+
+	HWND hwnd = m_hwndFocus;
+	if (!hwnd)
+	{
+		m_currentLock.off(Modifier::Type_TextSelected);
+		return false;
+	}
+
+	// Only trust EM_GETSEL for controls that look like a standard Edit/RichEdit (native or
+	// WinForms-hosted, e.g. "Edit", "RichEdit20W", "WindowsForms10.EDIT.app.*"). For anything
+	// else DefWindowProc silently leaves the pointers untouched, which would be indistinguishable
+	// from "no selection" and would mask apps that actually need the UI Automation fallback.
+	bool looksLikeEdit = false;
+	if (m_currentFocusOfThread)
+		looksLikeEdit = (StrStrI(m_currentFocusOfThread->m_className.c_str(), _T("Edit")) != NULL);
+
+	if (looksLikeEdit)
+	{
+		DWORD_PTR result = 0;
+		DWORD start = 0, end = 0;
+		// short timeout: this runs on the keyboard input hot path, so a hung target window
+		// must never stall key delivery (same SMTO_ABORTIFHUNG pattern as hook.cpp notify()).
+		LRESULT sent = SendMessageTimeout(hwnd, EM_GETSEL,
+										   reinterpret_cast<WPARAM>(&start),
+										   reinterpret_cast<LPARAM>(&end),
+										   SMTO_ABORTIFHUNG, 30, &result);
+		if (sent != 0)
+		{
+			bool hasSelection = (start != end);
+			m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
+
+			// keep the async cache aligned so a later fallback (focus moves to a non-Edit
+			// control) doesn't start from stale data
+			Acquire a(&m_csTextSelection);
+			m_textSelectionCachedHwnd = hwnd;
+			m_textSelectionCachedHasSelection = hasSelection;
+			return hasSelection;
+		}
+		// timed out: fall through to the async UI Automation cache below
+	}
+
+	// Fallback: read whatever the UI Automation worker last found for this HWND (never
+	// blocks). Ask it to (re)check asynchronously on focus change, and periodically
+	// thereafter (selection can change, e.g. via Shift+Arrow, without a focus change).
+	bool hasSelection = false;
+	bool doRequest = false;
+	DWORD now = GetTickCount();
+	{
+		Acquire a(&m_csTextSelection);
+		if (m_textSelectionCachedHwnd == hwnd)
+			hasSelection = m_textSelectionCachedHasSelection;
+		if (m_textSelectionRequestHwnd != hwnd || (now - m_textSelectionLastRequestTick) >= 150)
+		{
+			m_textSelectionRequestHwnd = hwnd;
+			m_textSelectionLastRequestTick = now;
+			doRequest = true;
+		}
+	}
+	if (doRequest)
+		SetEvent(m_textSelectionRequestEvent);
+
+	m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
+	return hasSelection;
+}
+
+// UI Automation worker thread entry point
+unsigned int WINAPI Engine::textSelectionWorker(void *i_this)
+{
+	reinterpret_cast<Engine *>(i_this)->textSelectionWorker();
+	_endthreadex(0);
+	return 0;
+}
+
+// UI Automation worker thread body: waits for a request, queries IUIAutomationTextPattern
+// for the requested HWND, and caches the result. Runs entirely off the keyboard hot path.
+void Engine::textSelectionWorker()
+{
+	HRESULT hrCo = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+
+	IUIAutomation *uia = NULL;
+	CoCreateInstance(CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER,
+					  IID_IUIAutomation, (void **)&uia);
+
+	while (!m_doTextSelectionForceTerminate)
+	{
+		DWORD r = WaitForSingleObject(m_textSelectionRequestEvent, INFINITE);
+		if (m_doTextSelectionForceTerminate) break;
+		if (r != WAIT_OBJECT_0) continue;
+
+		HWND hwnd = NULL;
+		{
+			Acquire a(&m_csTextSelection);
+			hwnd = m_textSelectionRequestHwnd;
+		}
+		if (!hwnd || !uia)
+			continue;
+
+		bool hasSelection = false;
+
+		IUIAutomationElement *element = NULL;
+		if (SUCCEEDED(uia->ElementFromHandle(hwnd, &element)) && element)
+		{
+			IUnknown *patternUnk = NULL;
+			if (SUCCEEDED(element->GetCurrentPattern(UIA_TextPatternId, &patternUnk)) && patternUnk)
+			{
+				IUIAutomationTextPattern *textPattern = NULL;
+				if (SUCCEEDED(patternUnk->QueryInterface(IID_IUIAutomationTextPattern, (void **)&textPattern)) && textPattern)
+				{
+					IUIAutomationTextRangeArray *ranges = NULL;
+					if (SUCCEEDED(textPattern->GetSelection(&ranges)) && ranges)
+					{
+						int count = 0;
+						ranges->get_Length(&count);
+						for (int i = 0; i < count && !hasSelection; ++i)
+						{
+							IUIAutomationTextRange *range = NULL;
+							if (SUCCEEDED(ranges->GetElement(i, &range)) && range)
+							{
+								BSTR text = NULL;
+								if (SUCCEEDED(range->GetText(-1, &text)))
+								{
+									if (text && SysStringLen(text) != 0)
+										hasSelection = true;
+									if (text)
+										SysFreeString(text);
+								}
+								range->Release();
+							}
+						}
+						ranges->Release();
+					}
+					textPattern->Release();
+				}
+				patternUnk->Release();
+			}
+			element->Release();
+		}
+		// if UIA couldn't determine anything (no TextPattern support etc.), cache "no
+		// selection" anyway so checkTextSelection() doesn't re-request every keystroke.
+
+		{
+			Acquire a(&m_csTextSelection);
+			m_textSelectionCachedHwnd = hwnd;
+			m_textSelectionCachedHasSelection = hasSelection;
+		}
+	}
+
+	if (uia)
+		uia->Release();
+	if (SUCCEEDED(hrCo))
+		CoUninitialize();
 }
 
 // rawinput for 複数キーボード
@@ -2601,6 +2765,7 @@ void Engine::keyboardHandler()
 		// フォーカスのあるWindowチェック
 		NODOKA_TRACE(_T("keyboardHandler: dequeued key sc=0x%x flags=0x%x\n"), kid.MakeCode, kid.Flags);
 		checkFocusWindow();
+		checkTextSelection();
 
 		// UseDoublePress,SixPointのために、queueに入れる。
 		injectInputIn(&kid);
@@ -4061,6 +4226,14 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_comboAllKeysDownTime(0),
 	  m_comboAllKeysDown(false),
 	  m_comboZeroLatencyActive(false),
+	  m_textSelectionThreadHandle(NULL),
+	  m_textSelectionThreadId(0),
+	  m_textSelectionRequestEvent(NULL),
+	  m_doTextSelectionForceTerminate(false),
+	  m_textSelectionRequestHwnd(NULL),
+	  m_textSelectionLastRequestTick(0),
+	  m_textSelectionCachedHwnd(NULL),
+	  m_textSelectionCachedHasSelection(false),
 	  m_isLogMode(false),
 	  m_isEnabled(true),
 	  m_iconColorNumber(0),
@@ -4443,6 +4616,13 @@ void Engine::start()
 	CHECK_TRUE(m_tapDanceThreadHandle = (HANDLE)_beginthreadex(NULL, 0, tapDanceTimer, this, 0, &m_tapDanceThreadId));
 	CHECK_TRUE(m_comboThreadHandle    = (HANDLE)_beginthreadex(NULL, 0, comboTimer,    this, 0, &m_comboThreadId));
 
+	// Text selection detection worker (Issue #21, SEL-). Always started, like the other
+	// timer threads; it stays idle (blocked on m_textSelectionRequestEvent) unless a
+	// loaded keymap actually uses SEL-, so users who don't use the feature pay nothing.
+	m_doTextSelectionForceTerminate = false;
+	CHECK_TRUE(m_textSelectionRequestEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
+	CHECK_TRUE(m_textSelectionThreadHandle = (HANDLE)_beginthreadex(NULL, 0, textSelectionWorker, this, 0, &m_textSelectionThreadId));
+
 	// for CheckModifier thread
 	CHECK_TRUE(m_threadCheckModifierEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
 	CHECK_TRUE(m_interruptThreadCheckModifierEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
@@ -4565,6 +4745,14 @@ void Engine::stop()
 		CloseHandle(m_comboThreadHandle);
 		m_comboThreadHandle = NULL;
 	}
+	if (m_textSelectionThreadHandle)
+	{
+		m_doTextSelectionForceTerminate = true;
+		SetEvent(m_textSelectionRequestEvent);
+		WaitForSingleObject(m_textSelectionThreadHandle, 1000);
+		CloseHandle(m_textSelectionThreadHandle);
+		m_textSelectionThreadHandle = NULL;
+	}
 
 	if (m_threadEvent)
 	{
@@ -4662,6 +4850,7 @@ void Engine::stop()
 	if (m_comboStartEvent)   { CloseHandle(m_comboStartEvent);   m_comboStartEvent   = NULL; }
 	if (m_comboCancelEvent)  { CloseHandle(m_comboCancelEvent);  m_comboCancelEvent  = NULL; }
 	if (m_comboExpiredEvent) { CloseHandle(m_comboExpiredEvent); m_comboExpiredEvent = NULL; }
+	if (m_textSelectionRequestEvent) { CloseHandle(m_textSelectionRequestEvent); m_textSelectionRequestEvent = NULL; }
 }
 
 bool Engine::pause()

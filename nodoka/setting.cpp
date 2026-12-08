@@ -1558,6 +1558,7 @@ continue_loop:
 				{_T("IK-"), Modifier::Type_Katakana},
 				{_T("IJ-"), Modifier::Type_Native},
 				{_T("DP-"), Modifier::Type_DP},
+				{_T("SEL-"), Modifier::Type_TextSelected},
 			};
 
 		for (int i = 0; i < NUMBER_OF(map); ++i)
@@ -1582,6 +1583,9 @@ continue_loop:
 				}
 				isModifierSpecified.on(mt);
 				flag = PRESS;
+
+				if (mt == Modifier::Type_TextSelected && m_setting)
+					m_setting->m_UseTextSelection = true;
 
 				if (o_mode && *o_mode < mt)
 				{
@@ -2953,6 +2957,7 @@ void SettingLoader::load(const tstringi &i_filename)
 				_T("K0-"), _T("K1-"), _T("K2-"), _T("K3-"),
 				_T("K4-"), _T("K5-"), _T("K6-"), _T("K7-"),
 				_T("IH-"), _T("IK-"), _T("IJ-"), _T("IW-"), _T("DP-"), // <ASSIGN_MODIFIER>
+				_T("SEL-"),                                             // <ASSIGN_MODIFIER>
 			};
 		m_prefixes = new std::vector<tstringi>;
 		for (size_t i = 0; i < NUMBER_OF(prefixes); ++i)
