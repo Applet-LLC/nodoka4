@@ -59,27 +59,36 @@ const SetupFile::Data g_setupFiles[] =
 		SN(File, ALL, "GuiEdit.exe", ToDest),
 		SN(File, ALL, "dotnet_starter.exe", ToDest),
 		SN(Dll, ALL, "sirius_hook_for_nodoka_x86.dll", ToDest),
-		SN(Dll, AMD64, "gamepad64.dll", ToDest),
-		SN(Dll, AMD64, "nodoka64.dll", ToDest),
-		SN(File, AMD64, "nodoka64.exe", ToDest),
-		SN(File, AMD64, "nodoka64_limit.exe", ToDest),
-		SN(File, AMD64, "nodoka64_hil.exe", ToDest),
-		SN(File, AMD64, "nodoka64_nua.exe", ToDest),
-		SN(File, AMD64, "nodoka_helper.exe", ToDest),
-		SN(File, AMD64, "setup64.exe", ToDest),
-		SN(File, AMD64, "nshell64.exe", ToDest),
-		SN(Dll, AMD64, "sirius_hook_for_nodoka_x64.dll", ToDest),
+		// x64版アプリ本体。ネイティブAMD64ホストに加え、ARM64ホストでも
+		// Windowsのエミュレーション(Prism)で動かすためAMD64OrARM64タグを使う
+		// (今回のARM64対応はドライバとインストーラーのみが対象で、アプリ本体の
+		// ネイティブARM64ビルドはスコープ外)。setup64.exe/DriverManager64.exe
+		// だけは例外 (ARM64には専用のネイティブ版があるため下記参照)。
+		SN(Dll, AMD64OrARM64, "gamepad64.dll", ToDest),
+		SN(Dll, AMD64OrARM64, "nodoka64.dll", ToDest),
+		SN(File, AMD64OrARM64, "nodoka64.exe", ToDest),
+		SN(File, AMD64OrARM64, "nodoka64_limit.exe", ToDest),
+		SN(File, AMD64OrARM64, "nodoka64_hil.exe", ToDest),
+		SN(File, AMD64OrARM64, "nodoka64_nua.exe", ToDest),
+		SN(File, AMD64OrARM64, "nodoka_helper.exe", ToDest),
+		SN(File, AMD64, "setup64.exe", ToDest), // ARM64には専用の setup_arm64.exe がある
+		SN(File, AMD64OrARM64, "nshell64.exe", ToDest),
+		SN(Dll, AMD64OrARM64, "sirius_hook_for_nodoka_x64.dll", ToDest),
+
+		// setup_arm64.exe (ネイティブARM64インストーラー本体)。
+		SN(File, ARM64, "setup_arm64.exe", ToDest),
 
 		// PDB files for crash analysis
 		SN(File, ALL,  "nodoka.dll.pdb",          ToDest),
 		SN(File, ALL,  "nodoka.exe.pdb",           ToDest),
-		SN(File, AMD64, "nodoka64.dll.pdb",        ToDest),
-		SN(File, AMD64, "nodoka64.exe.pdb",        ToDest),
-		SN(File, AMD64, "nodoka_helper.exe.pdb",   ToDest),
+		SN(File, AMD64OrARM64, "nodoka64.dll.pdb",        ToDest),
+		SN(File, AMD64OrARM64, "nodoka64.exe.pdb",        ToDest),
+		SN(File, AMD64OrARM64, "nodoka_helper.exe.pdb",   ToDest),
 
 		// drivers
 		// DriverManager executables
 		DN(File, AMD64,  "DriverManager64.exe", ToDest, "DriverManager64.exe"),
+		DN(File, ARM64,  "DriverManagerARM64.exe", ToDest, "DriverManagerARM64.exe"),
 		DN(File, W2kx86, "DriverManager.exe",   ToDest, "DriverManager.exe"),
 
 		// nodokad driver package for DriverManager (relative to DriverManager.exe)
@@ -96,14 +105,23 @@ const SetupFile::Data g_setupFiles[] =
 		DN(File, W2kx86, "nodokad.pdb",    ToDest, "nodokad\\nodokad.pdb"),
 
 		// nodokad2 (kbfiltr 型 KMDF フィルタ, v2) driver package for DriverManager.
-		// x64 のみ。現状は「コピーのみ」で自動インストールはしない（手動導入段階）。
+		// x64/ARM64 のみ。現状は「コピーのみ」で自動インストールはしない（手動導入段階）。
 		// DriverManager.exe install nodokad2 を手動実行すると、DriverManager が
 		// exe_dir\nodokad2\nodokad2.inf を参照してインストールする。
+		// ARM64版は x86 の nodokadx86.* と同じ理由 (ステージング時のファイル名衝突
+		// 回避 - [[project_nexpress_pdb_extract_collision]] 参照) で
+		// nodokad2arm64.* という別名でペイロードに同梱し、展開先では同じ
+		// nodokad2\nodokad2.* にリネームする。
 		SN(Dir, AMD64,  "nodokad2", ToDest), // mkdir
+		SN(Dir, ARM64,  "nodokad2", ToDest), // mkdir
 		DN(File, AMD64,  "nodokad2.sys", ToDest, "nodokad2\\nodokad2.sys"),
 		DN(File, AMD64,  "nodokad2.inf", ToDest, "nodokad2\\nodokad2.inf"),
 		DN(File, AMD64,  "nodokad2.cat", ToDest, "nodokad2\\nodokad2.cat"),
 		DN(File, AMD64,  "nodokad2.pdb", ToDest, "nodokad2\\nodokad2.pdb"),
+		DN(File, ARM64,  "nodokad2arm64.sys", ToDest, "nodokad2\\nodokad2.sys"),
+		DN(File, ARM64,  "nodokad2arm64.inf", ToDest, "nodokad2\\nodokad2.inf"),
+		DN(File, ARM64,  "nodokad2arm64.cat", ToDest, "nodokad2\\nodokad2.cat"),
+		DN(File, ARM64,  "nodokad2arm64.pdb", ToDest, "nodokad2\\nodokad2.pdb"),
 
 		// setting files
 		SN(File, ALL, "104.nodoka", ToDot),
@@ -278,8 +296,8 @@ const SetupFile::Data g_setupFiles[] =
 		DN(File, ALL, "cts4nodoka.dll", ToDest, "ts4nodoka\\cts4nodoka.dll"),
 		DN(File, ALL, "sts4nodoka.dll", ToDest, "ts4nodoka\\sts4nodoka.dll"),
 		DN(File, ALL, "ats4nodoka.dll", ToDest, "ts4nodoka\\ats4nodoka.dll"),
-		DN(File, AMD64, "ats4nodoka64.dll", ToDest, "ts4nodoka\\ats4nodoka64.dll"),
-		DN(File, AMD64, "sts4nodoka64.dll", ToDest, "ts4nodoka\\sts4nodoka64.dll"),
+		DN(File, AMD64OrARM64, "ats4nodoka64.dll", ToDest, "ts4nodoka\\ats4nodoka64.dll"),
+		DN(File, AMD64OrARM64, "sts4nodoka64.dll", ToDest, "ts4nodoka\\sts4nodoka64.dll"),
 };
 
 enum KeyboardKind
@@ -352,6 +370,8 @@ void driverServiceError(DWORD i_err)
 			{
 				fullMsg += _T("\n--- DriverManager ---\n");
 				fullMsg += dmOut;
+				Installer::appendSetupDebugLog(_T("driverServiceError: DriverManager output follows"));
+				Installer::appendSetupDebugLog(dmOut.c_str());
 			}
 		}
 #endif
@@ -402,11 +422,14 @@ BOOL checkDriverEntry()
 }
 
 // which driver package is installed by default, depending on architecture.
-// nodokad2 (kbfiltr型 KMDF フィルタ) is x64-only; x86 keeps using the legacy
-// nodokad (IRP upper filter).
+// nodokad2 (kbfiltr型 KMDF フィルタ) is x64/ARM64 only (KMDF/Universal driver,
+// portable by construction); x86 keeps using the legacy nodokad (IRP upper
+// filter, WDM, never ported to ARM64 - see the E workstream plan for why).
 const _TCHAR *primaryDriverName()
 {
-	return checkOs(SetupFile::AMD64) ? _T("nodokad2") : _T("nodokad");
+	if (checkOs(SetupFile::ARM64)) return _T("nodokad2");
+	if (checkOs(SetupFile::AMD64)) return _T("nodokad2");
+	return _T("nodokad");
 }
 
 void checkDriverEntry2()
@@ -549,6 +572,17 @@ private:
 		const tstringi driverName = primaryDriverName();
 		bool serviceExistedBeforeInstall = !m_doNotRegisterDriver && driverServiceExists(driverName);
 
+#if defined(_WINNT)
+		{
+			_TCHAR dbg[768];
+			_sntprintf_s(dbg, NUMBER_OF(dbg), _TRUNCATE,
+						_T("installFiles: driverName=%s srcDir=%s destDir=%s checkOs(ARM64)=%d checkOs(AMD64)=%d"),
+						driverName.c_str(), srcDir.c_str(), g_destDir.c_str(),
+						checkOs(SetupFile::ARM64), checkOs(SetupFile::AMD64));
+			appendSetupDebugLog(dbg);
+		}
+#endif
+
 		// ファイルコピー
 		if (!installFiles(g_setupFiles, NUMBER_OF(g_setupFiles), g_flags, srcDir, g_destDir, !m_doNotRegisterDriver, m_doNotReviseDotNodoka))
 		{
@@ -679,7 +713,10 @@ private:
 		if (m_doNotReviseShortCut)
 			goto no_shortcut;
 
-		if (checkOs(SetupFile::AMD64))
+		// ARM64 は x64版アプリ本体を Windows のエミュレーション (Prism) で動かす
+		// 方針(ネイティブARM64版アプリは今回のスコープ外 - ARM64対応はドライバと
+		// インストーラーのみ)。ショートカット先も AMD64 と同じ nodoka64.exe。
+		if (checkOs(SetupFile::AMD64OrARM64))
 		{
 			FileName = L"nodoka64.exe";
 			if (m_doRegisterLimitVersion)
@@ -1340,10 +1377,53 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance, HINSTANCE /* hPrevInstance */,
 		message(IDS_invalidOS, MB_OK | MB_ICONSTOP);
 		return 1;
 	}
-#ifndef _WIN64 // is setup.exe, Not setup64.exe
-	if (checkOs(SetupFile::AMD64))
+
+#if defined(_WINNT)
+	{
+		_TCHAR dbg[512];
+#if defined(_M_ARM64)
+		const _TCHAR *variant = _T("setup_arm64.exe (native ARM64)");
+#elif defined(_WIN64)
+		const _TCHAR *variant = _T("setup64.exe (x64)");
+#else
+		const _TCHAR *variant = _T("setup.exe (x86)");
+#endif
+		_sntprintf_s(dbg, NUMBER_OF(dbg), _TRUNCATE,
+					_T("WinMain start: variant=%s dir=%s checkOs(ARM64)=%d checkOs(AMD64)=%d"),
+					variant, getModuleDirectory().c_str(),
+					checkOs(SetupFile::ARM64), checkOs(SetupFile::AMD64));
+		appendSetupDebugLog(dbg);
+	}
+#endif
+#if !defined(_M_ARM64) // is setup.exe or setup64.exe, never the native setup_arm64.exe
+	// ARM64 ホストでは常に setup_arm64.exe (ネイティブARM64版) へハンドオフする。
+	// これは setup.exe (x86) だけでなく setup64.exe (x64) 単独実行時にも必要:
+	// setup64.exe が ARM64 機上で直接実行された場合 (本来は setup.exe 経由の
+	// ハンドオフでしか起動されない想定だが、手動実行等で起こり得る)、以前は
+	// このチェックが無く setup64.exe 自身がインストールを続行してしまい、
+	// 呼び出す DriverManager64.exe (x64版) が nodokad2.inf の NTamd64 セクションを
+	// 誤って選んでしまうバグがあった(実機で確認・2026-09-21)。
+	// AMD64 ホストでは、setup.exe (x86) からのみ setup64.exe へハンドオフする
+	// (setup64.exe 自身が AMD64 ホストで実行されるのは正しい経路なので何もしない)。
+	bool needHandoff = false;
+	const _TCHAR *handoffExe = NULL;
+	if (checkOs(SetupFile::ARM64))
+	{
+		needHandoff = true;
+		handoffExe = _T("setup_arm64.exe");
+	}
+#ifndef _WIN64
+	else if (checkOs(SetupFile::AMD64))
+	{
+		needHandoff = true;
+		handoffExe = _T("setup64.exe");
+	}
+#endif
+
+	if (needHandoff)
 	{
 		SHELLEXECUTEINFO shExecInfo;
+		ZeroMemory(&shExecInfo, sizeof(shExecInfo)); // avoid passing stack garbage (e.g. lpParameters) when __argc matches none of the cases below
 		tstringi curDir = getModuleDirectory();
 
 		shExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
@@ -1351,7 +1431,7 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance, HINSTANCE /* hPrevInstance */,
 		shExecInfo.fMask = SEE_MASK_NOCLOSEPROCESS;
 		shExecInfo.hwnd = NULL;
 		shExecInfo.lpVerb = L"open";
-		shExecInfo.lpFile = L"setup64.exe";
+		shExecInfo.lpFile = handoffExe;
 		shExecInfo.lpDirectory = curDir.c_str();
 		shExecInfo.nShow = SW_SHOWNORMAL;
 		shExecInfo.hInstApp = NULL;
@@ -1373,11 +1453,39 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance, HINSTANCE /* hPrevInstance */,
 			shExecInfo.lpParameters = NULL;
 		}
 
-		ShellExecuteEx(&shExecInfo);
+#if defined(_WINNT)
+		{
+			_TCHAR dbg[768];
+			_sntprintf_s(dbg, NUMBER_OF(dbg), _TRUNCATE,
+						_T("Handoff: launching \"%s\\%s\" argc=%d params=%s"),
+						curDir.c_str(), handoffExe, __argc,
+						shExecInfo.lpParameters ? shExecInfo.lpParameters : _T("(null)"));
+			appendSetupDebugLog(dbg);
+		}
+#endif
 
-		WaitForSingleObject(shExecInfo.hProcess, INFINITE); // wait exit
+		BOOL execOk = ShellExecuteEx(&shExecInfo);
+
+#if defined(_WINNT)
+		{
+			_TCHAR dbg[256];
+			_sntprintf_s(dbg, NUMBER_OF(dbg), _TRUNCATE,
+						_T("Handoff: ShellExecuteEx returned %d, GetLastError=%lu, hProcess=%p"),
+						execOk, execOk ? 0 : GetLastError(), shExecInfo.hProcess);
+			appendSetupDebugLog(dbg);
+		}
+#endif
+
+		if (execOk && shExecInfo.hProcess)
+			WaitForSingleObject(shExecInfo.hProcess, INFINITE); // wait exit
 
 		return 0; // exit setup.exe
+	}
+	else
+	{
+#if defined(_WINNT)
+		appendSetupDebugLog(_T("Handoff: not needed, this process continues the install directly"));
+#endif
 	}
 #endif
 

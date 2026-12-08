@@ -49,6 +49,12 @@ enum OS
 	W2kx86,
 	XPx86,
 	AMD64,
+	ARM64,
+	// x64版アプリ本体のファイル用: ネイティブAMD64ホストと、x64版アプリを
+	// Windowsのエミュレーション(Prism)で動かすARM64ホストの両方で真になる。
+	// nodokad2等の「ネイティブでなければ動かないドライバファイル」には使わないこと
+	// (それらは厳密な AMD64/ARM64 で区別する)。
+	AMD64OrARM64,
 };
 
 enum Destination
@@ -211,6 +217,11 @@ bool checkDotNet();
 #if defined(_WINNT)
 // get last captured DriverManager output (stdout+stderr)
 tstringi getDriverManagerLastOutput();
+
+// temporary diagnostic log (%TEMP%\nodoka_setup_debug.log) for the setup.exe/
+// setup64.exe/setup_arm64.exe handoff chain and driver install (2026-09-21,
+// ARM64 bring-up). Best-effort, silently ignored on failure.
+void appendSetupDebugLog(const _TCHAR *i_line);
 #endif
 
 } // namespace Installer

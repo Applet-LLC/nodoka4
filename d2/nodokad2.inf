@@ -15,7 +15,7 @@ DriverVer   = 07/09/2026,2.0.0.1
 PnpLockdown = 1
 
 ; ========================================
-; Install (x64 のみ)
+; Install (x64 / ARM64)
 ; ========================================
 
 [DefaultInstall.NTamd64]
@@ -25,15 +25,29 @@ AddReg    = nodokad2_Service_AddReg
 [DefaultInstall.NTamd64.Filters]
 AddFilter = nodokad2,, nodokad2_UpperFilter
 
-[nodokad2_UpperFilter]
-FilterPosition = Upper
-
 [DefaultInstall.NTamd64.Services]
 AddService = nodokad2,0x00000002,nodokad2_Service_Install
 AddReg     = nodokad2_Service_AddReg
 
 [DefaultInstall.NTamd64.Wdf]
 KmdfService = nodokad2, nodokad2_wdfsect
+
+[DefaultInstall.NTarm64]
+CopyFiles = nodokad2_Files_Driver
+AddReg    = nodokad2_Service_AddReg
+
+[DefaultInstall.NTarm64.Filters]
+AddFilter = nodokad2,, nodokad2_UpperFilter
+
+[DefaultInstall.NTarm64.Services]
+AddService = nodokad2,0x00000002,nodokad2_Service_Install
+AddReg     = nodokad2_Service_AddReg
+
+[DefaultInstall.NTarm64.Wdf]
+KmdfService = nodokad2, nodokad2_wdfsect
+
+[nodokad2_UpperFilter]
+FilterPosition = Upper
 
 ; ========================================
 ; Installer-compatible sections
@@ -54,6 +68,20 @@ AddReg     = nodokad2_Service_AddReg
 [nodokad2_Install.NTamd64.Wdf]
 KmdfService = nodokad2, nodokad2_wdfsect
 
+[nodokad2_Install.NTarm64]
+CopyFiles = nodokad2_Files_Driver
+AddReg    = nodokad2_Service_AddReg
+
+[nodokad2_Install.NTarm64.Filters]
+AddFilter = nodokad2,, nodokad2_UpperFilter
+
+[nodokad2_Install.NTarm64.Services]
+AddService = nodokad2,0x00000002,nodokad2_Service_Install
+AddReg     = nodokad2_Service_AddReg
+
+[nodokad2_Install.NTarm64.Wdf]
+KmdfService = nodokad2, nodokad2_wdfsect
+
 [nodokad2_wdfsect]
 KmdfLibraryVersion = 1.15
 
@@ -65,6 +93,12 @@ KmdfLibraryVersion = 1.15
 LegacyUninstall = 1
 
 [DefaultUninstall.NTamd64.Services]
+DelService = nodokad2,0x200
+
+[DefaultUninstall.NTarm64]
+LegacyUninstall = 1
+
+[DefaultUninstall.NTarm64.Services]
 DelService = nodokad2,0x200
 
 ; ========================================

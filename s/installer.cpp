@@ -337,6 +337,43 @@ tstringi getDriverManagerLastOutput()
 	return g_driverManagerLastOutput;
 }
 
+// Temporary diagnostic log for the setup.exe/setup64.exe/setup_arm64.exe handoff
+// chain and driver install (2026-09-21, ARM64 bring-up). Appends timestamped lines
+// to %TEMP%\nodoka_setup_debug.log. Best-effort: any failure is silently ignored.
+void appendSetupDebugLog(const _TCHAR *i_line)
+{
+	_TCHAR tempPath[GANA_MAX_PATH];
+	if (!GetTempPath(NUMBER_OF(tempPath), tempPath))
+		return;
+	tstringi logPath = tstringi(tempPath) + _T("nodoka_setup_debug.log");
+
+	HANDLE h = CreateFile(logPath.c_str(), FILE_APPEND_DATA,
+						  FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+						  OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (h == INVALID_HANDLE_VALUE)
+		return;
+	SetFilePointer(h, 0, NULL, FILE_END);
+
+	SYSTEMTIME st;
+	GetLocalTime(&st);
+	_TCHAR line[2048];
+	_sntprintf_s(line, NUMBER_OF(line), _TRUNCATE,
+				_T("[%04d-%02d-%02d %02d:%02d:%02d] %s\r\n"),
+				st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+				i_line);
+
+	int alen = WideCharToMultiByte(CP_ACP, 0, line, -1, NULL, 0, NULL, NULL);
+	if (alen > 1)
+	{
+		char *abuf = new char[alen];
+		WideCharToMultiByte(CP_ACP, 0, line, -1, abuf, alen, NULL, NULL);
+		DWORD written = 0;
+		WriteFile(h, abuf, alen - 1, &written, NULL);
+		delete[] abuf;
+	}
+	CloseHandle(h);
+}
+
 // launch DriverManager.exe from the install directory and wait for it to complete
 // DriverManager.exe uses GetExecutablePath() to locate nodokad\nodokad.inf relative
 // to itself, so it must be run from the directory where the driver package was installed.
@@ -346,7 +383,12 @@ static DWORD runDriverManager(const tstringi &i_arg)
 	// Running it from there ensures GetExecutablePath() resolves nodokad\nodokad.inf
 	// relative to the install directory, not the SFX temp directory.
 	const tstringi &installDir = g_destDir;
-#ifdef _WIN64
+	// _M_ARM64 を先に見る (ARM64ビルドは _WIN64 も定義されるため、_WIN64 だけで
+	// 分岐すると setup_arm64.exe が誤って DriverManager64.exe (x64版) を
+	// 探しに行ってしまう)。
+#if defined(_M_ARM64)
+	tstringi exe = installDir + _T("\\DriverManagerARM64.exe");
+#elif defined(_WIN64)
 	tstringi exe = installDir + _T("\\DriverManager64.exe");
 #else
 	tstringi exe = installDir + _T("\\DriverManager.exe");
@@ -521,6 +563,47 @@ void getSysInfo(SYSTEM_INFO *sysInfo)
 	GetSystemInfo(sysInfo);
 }
 
+// Determine the TRUE native machine architecture. GetNativeSystemInfo (used by
+// getSysInfo() above) is the classic API for this and correctly reports the host
+// architecture for a 32-bit process under WOW64 - but on real ARM64 hardware it
+// was found (2026-09-21) to report AMD64 instead of ARM64 when called from an x64
+// process running under the newer x64-on-ARM64 emulation (Prism), causing setup64.exe
+// to install the wrong-architecture driver. IsWow64Process2 (Windows 10 1709+) is
+// the API Microsoft specifically documents for correctly detecting this scenario,
+// via its pNativeMachine parameter, which is populated regardless of whether the
+// calling process itself is running under any form of emulation.
+static WORD getNativeProcessorArchitecture()
+{
+	typedef BOOL(WINAPI * PFN_IsWow64Process2)(HANDLE, USHORT *, USHORT *);
+	static bool first = true;
+	static PFN_IsWow64Process2 pIsWow64Process2 = NULL;
+	if (first)
+	{
+		first = false;
+		*(FARPROC *)&pIsWow64Process2 =
+			GetProcAddress(LoadLibrary(_T("kernel32")), "IsWow64Process2");
+	}
+	if (pIsWow64Process2)
+	{
+		USHORT processMachine = IMAGE_FILE_MACHINE_UNKNOWN;
+		USHORT nativeMachine = IMAGE_FILE_MACHINE_UNKNOWN;
+		if (pIsWow64Process2(GetCurrentProcess(), &processMachine, &nativeMachine))
+		{
+			switch (nativeMachine)
+			{
+			case IMAGE_FILE_MACHINE_AMD64: return PROCESSOR_ARCHITECTURE_AMD64;
+			case IMAGE_FILE_MACHINE_ARM64: return PROCESSOR_ARCHITECTURE_ARM64;
+			case IMAGE_FILE_MACHINE_I386:  return PROCESSOR_ARCHITECTURE_INTEL;
+			default: break; // unrecognized: fall back to GetNativeSystemInfo below
+			}
+		}
+	}
+	// Fallback for systems without IsWow64Process2 (pre-Windows 10 1709).
+	SYSTEM_INFO sysInfo;
+	getSysInfo(&sysInfo);
+	return sysInfo.wProcessorArchitecture;
+}
+
 // disable WOW64 file system redirection
 BOOL disableWow64FsRedir(PVOID *oldValue)
 {
@@ -613,7 +696,14 @@ bool checkOs(SetupFile::OS os)
 		return (ver.dwPlatformId == VER_PLATFORM_WIN32_NT &&
 				5 <= ver.dwMajorVersion && 1 <= ver.dwMinorVersion);
 	case SetupFile::AMD64:
-		return sysInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64;
+		return getNativeProcessorArchitecture() == PROCESSOR_ARCHITECTURE_AMD64;
+	case SetupFile::ARM64:
+		return getNativeProcessorArchitecture() == PROCESSOR_ARCHITECTURE_ARM64;
+	case SetupFile::AMD64OrARM64:
+	{
+		WORD arch = getNativeProcessorArchitecture();
+		return arch == PROCESSOR_ARCHITECTURE_AMD64 || arch == PROCESSOR_ARCHITECTURE_ARM64;
+	}
 	}
 }
 

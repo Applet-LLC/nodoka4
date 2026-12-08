@@ -20,6 +20,7 @@ TARGET_BIN	= ..\Win32\Release\nodoka.exe		\
 		..\x64\Sample\nodoka64_limit.exe	\
 		..\Win32\Release\setup.exe			\
 		..\x64\Release\setup64.exe			\
+		..\ARM64\Release\setup_arm64.exe	\
 		..\Win32\Release\nshell.exe			\
 		..\x64\Release\nshell64.exe			\
 		..\Win32\Release\gamepad.dll		\
@@ -36,6 +37,7 @@ TARGET_BIN	= ..\Win32\Release\nodoka.exe		\
 		..\x64\sts4nodoka\sts4nodoka64.dll	\
 		..\Win32\Release\DriverManager.exe	\
 		..\x64\Release\DriverManager.exe	\
+		..\ARM64\Release\DriverManagerARM64.exe	\
 		..\tools\nexpress\Win32\Release\nexpress.exe
 
 # Driver files: sign directly, no SigRemover.
@@ -45,7 +47,9 @@ TARGET_SYS	= ..\Win32\Release\d\nodokad.sys	\
 		..\x64\Release\d.x64\nodokad.sys	\
 		..\x64\Release\d.x64\nodokad.cat	\
 		..\x64\Release\d2.x64\nodokad2.sys	\
-		..\x64\Release\d2.x64\nodokad2.cat
+		..\x64\Release\d2.x64\nodokad2.cat	\
+		..\ARM64\Release\d2.arm64\nodokad2.sys	\
+		..\ARM64\Release\d2.arm64\nodokad2.cat
 
 
 

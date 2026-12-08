@@ -580,7 +580,11 @@ bool InstallDriver(const std::wstring& driverName, const std::wstring& classGuid
         return false;
     }
     std::wstring serviceSection = driverName + L"_Install.";
-#ifdef _WIN64
+#if defined(_M_ARM64)
+    // _WIN64 単独判定は x64/ARM64 の両方で真になり誤ってNTamd64を選んでしまうため、
+    // _M_ARM64 を先に判定する (installer.cpp の runDriverManager() と同じ既知の罠)。
+    serviceSection += L"NTarm64.Services";
+#elif defined(_WIN64)
     serviceSection += L"NTamd64.Services";
 #else
     serviceSection += L"NTx86.Services";
