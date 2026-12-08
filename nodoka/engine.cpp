@@ -1218,6 +1218,87 @@ void Engine::keyboardResetOnWin32()
 	}
 }
 
+// Reset all key-press state after a pause/resume (screen lock, FUS, RDP).
+// While paused the driver handle is closed, so key-ups typed on the lock screen
+// never reach nodoka; without this the keys stay "pressed" internally.
+// Called on the keyboardHandler thread just before the Resume ack.
+void Engine::resetKeyStateOnResume()
+{
+	if (!m_setting)
+		return;
+	Acquire a(&m_cs);
+
+	{
+		Acquire al(&m_log, 1);
+		m_log << _T("* resume: key state reset (pressCount=") << m_currentKeyPressCount
+			  << _T(" -> 0)") << std::endl;
+	}
+
+	// 1. release keys still down on the OS side (e.g. RWin sent for RAlt)
+	keyboardResetOnWin32();
+
+	// 2. internal pressed flags
+	for (Keyboard::KeyIterator i = m_setting->m_keyboard.getKeyIterator(); *i; ++i)
+	{
+		(*i)->m_isPressed = false;
+		(*i)->m_isPressedByAssign = false;
+		(*i)->m_isPressedOnWin32 = false;
+	}
+
+	// 3. counters, one-shot, prefix, temporary locks
+	m_currentKeyPressCount = 0;
+	m_currentKeyPressCountOnWin32 = 0;
+	m_oneShotKey.m_key = NULL;
+	m_isPrefix = false;
+	for (int i = Modifier::Type_TouchpadSticky; i <= Modifier::Type_TouchpadRSticky; ++i)
+		m_currentLock.release(static_cast<Modifier::Type>(i));
+	for (int i = Modifier::Type_Keyboard0; i <= Modifier::Type_Keyboard7; ++i)
+		m_currentLock.release(static_cast<Modifier::Type>(i));
+	m_currentLock.release(Modifier::Type_DP);
+	generateModifierEvents(Modifier());
+
+	// 4. per-key repeat state table
+	for (size_t i = 0; i < NUMBER_OF(m_setting->m_keyState); ++i)
+	{
+		m_setting->m_keyState[i].state = 0;
+		m_setting->m_keyState[i].st1 = 0;
+		m_setting->m_keyState[i].st2 = 0;
+	}
+
+	// 5. TapHold / TapDance / Combo
+	if (m_tapHoldState != TH_IDLE && m_tapHoldCancelEvent)
+		SetEvent(m_tapHoldCancelEvent);
+	m_tapHoldState = TH_IDLE;
+	m_tapHoldCurrentRule = NULL;
+	m_tapHoldHasBufferedKey = false;
+	m_tapHoldNeedPartSecond = false;
+	if (m_tapDanceState != TD_IDLE && m_tapDanceCancelEvent)
+		SetEvent(m_tapDanceCancelEvent);
+	m_tapDanceState = TD_IDLE;
+	m_tapDanceCurrentRule = NULL;
+	m_tapDanceCount = 0;
+	m_tapDanceBuffered.clear();
+	if (m_comboState != CO_IDLE && m_comboCancelEvent)
+		SetEvent(m_comboCancelEvent);
+	m_comboState = CO_IDLE;
+	m_comboPressedKeys.clear();
+	m_comboBuffered.clear();
+	m_comboKeyDownTimes.clear();
+	m_comboAllKeysDown = false;
+	m_comboZeroLatencyActive = false;
+	if (m_tapHoldExpiredEvent) ResetEvent(m_tapHoldExpiredEvent);
+	if (m_tapDanceExpiredEvent) ResetEvent(m_tapDanceExpiredEvent);
+	if (m_comboExpiredEvent) ResetEvent(m_comboExpiredEvent);
+
+	// 6. R- misdetection guard
+	for (size_t i = 0; i < NUMBER_OF(m_lastPressedKey); ++i)
+		m_lastPressedKey[i] = NULL;
+
+	// 7. discard any batch fetched from the driver before the pause (v2)
+	m_v2Pos = 0;
+	m_v2Out.hdr.Count = 0;
+}
+
 // Sync modifier key internal state with physical keyboard state.
 // Clears m_isPressed for physical modifier keys that GetAsyncKeyState reports
 // as released, fixing "stuck modifier" scenarios where key-up events were
@@ -2115,6 +2196,10 @@ void Engine::keyboardHandler()
 				// early and reaches here when resume() sends the Resume signal.
 				// Just ack so resume() can exit its do-loop and release the mutex.
 				SESSTRACE(m_log, _T("outer: Resume received (safety net), acking"));
+				resetKeyStateOnResume();
+				bRepeat = false;
+				dwRepeat_time = 0;
+				bbi = true; // re-issue the read on the freshly opened handle
 				CHECK_TRUE(SetEvent(m_threadEvent));
 				break;
 
@@ -2159,11 +2244,17 @@ void Engine::keyboardHandler()
 					}
 				}
 				SESSTRACE(m_log, _T("INNER: Resume received, exiting INNER loop and acking"));
+				resetKeyStateOnResume();
+				bRepeat = false;
+				dwRepeat_time = 0;
+				bbi = true; // re-issue the read on the freshly opened handle
 				CHECK_TRUE(SetEvent(m_threadEvent));
 				break;
 			}
 			}
-			break;
+			// Pause/Resume carries no new input: do not fall through to quit_loop,
+			// which would re-process the stale kid (e.g. the L of Win+L).
+			continue;
 		case WAIT_OBJECT_0 + 2: // m_tapHoldExpiredEvent: threshold elapsed
 			{
 				Acquire a(&m_log, 1);

@@ -511,6 +511,8 @@ private:
 
 	/// pop all pressed key on win32
 	void keyboardResetOnWin32();
+	/// reset all key-press state when resuming after pause (lock/FUS/RDP)
+	void resetKeyStateOnResume();
 
 	/// sync modifier state with physical keys (fixes stuck modifiers)
 	void syncModifiersFromGetAsyncKeyState();
