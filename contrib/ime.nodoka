@@ -13,6 +13,7 @@
   #(5) Alt+スペースで、IMEオンオフトグル
   #(6) 英数キー(英語配列ではCaps Lock)で、IMEオンオフトグル
   #(7) 英数キー(英語配列ではCaps Lock)2回押しでIMEオン、1回でIMEオフ
+  #(8) 変換でIMEオン、無変換でIMEオフ (フォールバック関数版、日本語キーボード用)
   #
   #4. 使用上の注意
   #   IMEオンオフで使いたい設定記述ブロックのコメントを外して有効にしてください。
@@ -63,6 +64,19 @@
 #    key 英数= &Ignore                                                    # 英数 => 無効化
 #    key U-DP-~IL-英数= $ToggleIME                                        # 英数2回押し => IME ON
 #    key IL-~DP-英数= $ToggleIME                                          # IME ON & 英数1回押し => IME OFF
+#endif
+# #}
+  #
+# #(8) 変換でIMEオン、無変換でIMEオフ (フォールバック関数版、日本語キーボード用) {
+  # &SetImeStatusFallback は、まず &SetImeStatus と同じ経路(TSF/IMM32の直接操作)を試み、
+  # それでIMEの状態が変わったことを確認できない場合に限り、LL Hookモードでは
+  # SendInput(VK_IME_ON/OFF) へ、さらにそれでも駄目なら $ToggleIME(半角/全角相当のトグル)へと
+  # 段階的にフォールバックします。ドライバ(nodokad2.sys)モードでは SendInput の段は
+  # 自動的にスキップされます。$ToggleIME 単体よりも、TSF非対応の一部アプリで確実性が
+  # 上がることを狙った設定です。詳しくは CUSTOMIZE のIME制御の項を参照してください。
+#if (!USE104)
+#    key ~IL-変換= &SetImeStatusFallback(on)                               # 変換 => IME ON (未確認時のみ $ToggleIME にフォールバック)
+#    key IL-*IC-無変換= &SetImeStatusFallback(off)                         # IME ON中に 無変換 => IME OFF (同上)
 #endif
 # #}
   #...

@@ -2784,30 +2784,205 @@ void Engine::funcSetImeConvStatus(FunctionParam *i_param, int i_status)
 	}
 }
 
+// stage 1 of &SetImeStatus / &SetImeStatusFallback: post WM_NODOKA_MESSAGE to
+// m_hwndFocus so the in-process hook DLL calls ImmSetOpenStatus directly
+// (see hook.cpp funcSetImeStatus). i_status: 0=close, 1=open, -1=toggle.
+void Engine::postSetImeStatusMessage(int i_status)
+{
+	if (!m_hwndFocus)
+		return;
+	UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
+		addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
+	PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeStatus, i_status);
+}
+
 // set IME open status
 void Engine::funcSetImeStatus(FunctionParam *i_param, ToggleType i_toggle)
 {
 	if (!i_param->m_isPressed)
 		return;
-	if (m_hwndFocus)
+	int status = -1;
+	switch (i_toggle)
 	{
-		UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
-			addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
-		int status = -1;
-		switch (i_toggle)
-		{
-		case ToggleType_toggle:
-			status = -1;
-			break;
-		case ToggleType_off:
-			status = 0;
-			break;
-		case ToggleType_on:
-			status = 1;
-			break;
-		}
-		PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeStatus, status);
+	case ToggleType_toggle:
+		status = -1;
+		break;
+	case ToggleType_off:
+		status = 0;
+		break;
+	case ToggleType_on:
+		status = 1;
+		break;
 	}
+	postSetImeStatusMessage(status);
+}
+
+// stage 2 of &SetImeStatusFallback (LL Hook mode only): synthesize a
+// non-toggling VK_IME_ON/VK_IME_OFF via SendInput. Tagged the same way
+// injectInputOut() tags its own synthetic events (engine.cpp) so the LL/
+// rawinput hook recognizes and passes through its own injected event instead
+// of reprocessing it.
+void Engine::sendImeStatusViaSendInput(bool i_setOpen)
+{
+	INPUT kid[2];
+	ZeroMemory(kid, sizeof(kid));
+
+	kid[0].type = INPUT_KEYBOARD;
+	kid[0].ki.wVk = static_cast<WORD>(i_setOpen ? VK_IME_ON : VK_IME_OFF);
+	kid[1] = kid[0];
+	kid[1].ki.dwFlags = KEYEVENTF_KEYUP;
+
+	if (m_keyboard_hook == 1)
+	{
+		// LL フックモード: injectInputOut() と同じ自己注入マーカー
+		kid[0].ki.dwExtraInfo = NODOKA_SELF_INJECT_EXTRA_INFO;
+		kid[1].ki.dwExtraInfo = NODOKA_SELF_INJECT_EXTRA_INFO;
+	}
+	else if (m_keyboard_hook == 2 && !(g_hookDataExe->m_RDP))
+	{
+		kid[0].ki.dwExtraInfo = 0x100; // rawinput hook do not loop
+		kid[1].ki.dwExtraInfo = 0x100;
+	}
+
+	SendInput(2, kid, sizeof(INPUT));
+}
+
+// best-effort read of the TSF-observed IME open/close state for m_hwndFocus,
+// via the sirius_hook TSF-compartment monitor (same signal Engine::setLockState2()
+// trusts). Returns false if the value can't be trusted right now: TSF
+// integration disabled by the user (def option UseTSF = false), the hook DLL
+// hasn't reported anything for this window, or its compartment isn't
+// "effective" for the currently focused app.
+bool Engine::tryGetObservedImeOpenStatus(bool *o_isOpen)
+{
+	if (!m_setting || !m_setting->m_UseTSF)
+		return false;
+	if (!g_hookDataExe || !g_hookDataExe->pCv)
+		return false;
+	CcommonValues *pCv = g_hookDataExe->pCv;
+	if (!pCv->m_supportTsfOpenClose)
+		return false;
+	if (pCv->m_hWndFocus != m_hwndFocus)
+		return false;
+	*o_isOpen = !!pCv->m_bImeStatus;
+	return true;
+}
+
+// set IME open status with a mode-dependent fallback chain:
+//   stage 1: in-process IMM32 via WM_NODOKA_MESSAGE (same path as &SetImeStatus)
+//   stage 2: SendInput(VK_IME_ON/OFF) -- LL Hook mode only. Skipped in driver
+//            mode: VK_IME_ON/OFF has no scancode to write back to the driver,
+//            and using SendInput here would reintroduce the secure-desktop /
+//            LLKHF_INJECTED weaknesses driver mode exists to avoid.
+//   stage 3: $ToggleIME equivalent (hankaku/zenkaku scancode toggle), fired
+//            via the loaded config's own `keyseq $ToggleIME` definition.
+// Between stages, success is verified via tryGetObservedImeOpenStatus() where
+// possible. Stage 3 is a *blind* toggle (no notion of on/off), so for an
+// explicit on/off request it only fires when verification confirmed the
+// target wasn't reached; if verification is unavailable, stage 3 is skipped
+// rather than risk flipping an already-correct state. For a plain toggle
+// request (no argument, matching &SetImeStatus's own default) that safety
+// concern doesn't apply, so stage 3 always fires as the last resort.
+void Engine::funcSetImeStatusFallback(FunctionParam *i_param, ToggleType i_toggle)
+{
+	if (!i_param->m_isPressed)
+		return;
+	if (!m_hwndFocus)
+		return;
+
+	const bool isDriverMode = (m_device != INVALID_HANDLE_VALUE);
+	const bool isToggleMode = (i_toggle == ToggleType_toggle);
+
+	bool beforeOpen = false;
+	const bool beforeConfirmed = tryGetObservedImeOpenStatus(&beforeOpen);
+
+	// Explicit on/off requests always have a known target. A toggle request's
+	// target is only knowable if we could read the state beforehand.
+	const bool haveTarget = !isToggleMode || beforeConfirmed;
+	const bool wantOpen = isToggleMode ? !beforeOpen : (i_toggle == ToggleType_on);
+
+	// give the async round trip (WM_NODOKA_MESSAGE -> in-process hook DLL ->
+	// ImmSetOpenStatus -> TSF compartment change notification -> sirius_hook)
+	// time to land before trusting a re-read. Fixed and unproven for now; see
+	// funcSetImeStatusFallback's own doc comment. Same release/Sleep/acquire
+	// pattern as &Wait (funcWait) so this doesn't block the keyboard handler
+	// thread for the duration.
+	static const DWORD IME_STATUS_VERIFY_DELAY_MS = 20;
+
+	bool lastVerifyOk = false;
+	auto reachedTarget = [&]() -> bool
+	{
+		m_isSynchronizing = true;
+		m_cs.release();
+		Sleep(IME_STATUS_VERIFY_DELAY_MS);
+		m_cs.acquire();
+		m_isSynchronizing = false;
+
+		bool isOpen;
+		lastVerifyOk = tryGetObservedImeOpenStatus(&isOpen);
+		return lastVerifyOk && haveTarget && (isOpen == wantOpen);
+	};
+
+	// stage 1
+	postSetImeStatusMessage(isToggleMode ? -1 : (wantOpen ? 1 : 0));
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* SetImeStatusFallback: stage1 (in-process IMM32) sent") << std::endl;
+	}
+	if (reachedTarget())
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* SetImeStatusFallback: stage1 confirmed, done") << std::endl;
+		return;
+	}
+
+	// stage 2
+	if (isDriverMode)
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* SetImeStatusFallback: stage2 skipped (driver mode)") << std::endl;
+	}
+	else if (!haveTarget)
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* SetImeStatusFallback: stage2 skipped (no verifiable target)") << std::endl;
+	}
+	else
+	{
+		sendImeStatusViaSendInput(wantOpen);
+		{
+			Acquire a(&m_log, 1);
+			m_log << _T("* SetImeStatusFallback: stage2 (SendInput VK_IME_ON/OFF) sent") << std::endl;
+		}
+		if (reachedTarget())
+		{
+			Acquire a(&m_log, 1);
+			m_log << _T("* SetImeStatusFallback: stage2 confirmed, done") << std::endl;
+			return;
+		}
+	}
+
+	// stage 3 -- see safety note in the function comment above.
+	if (!isToggleMode && !lastVerifyOk)
+	{
+		Acquire a(&m_log, 0);
+		m_log << _T("* SetImeStatusFallback: stage3 skipped (state unconfirmed, avoiding blind toggle)") << std::endl;
+		return;
+	}
+
+	const KeySeq *toggleIme = m_setting ? m_setting->m_keySeqs.searchByName(_T("ToggleIME")) : NULL;
+	if (!toggleIme)
+	{
+		Acquire a(&m_log, 0);
+		m_log << _T("* SetImeStatusFallback: stage3 unavailable ($ToggleIME not defined in loaded config)") << std::endl;
+		return;
+	}
+	{
+		Acquire a(&m_log, 0);
+		m_log << _T("* SetImeStatusFallback: stage3 ($ToggleIME) firing") << std::endl;
+	}
+	generateKeySeqEvents(i_param->m_c, toggleIme, Part_all);
+	generateModifierEvents(getBasicModifiersPressedByKeySeq(toggleIme));
 }
 
 // set IME String

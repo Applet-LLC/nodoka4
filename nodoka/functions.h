@@ -3624,6 +3624,55 @@ public:
   }
 };
 
+class FunctionData_SetImeStatusFallback : public FunctionData
+{
+public:
+  ToggleType m_toggle;
+
+public:
+  static FunctionData *create()
+  {
+    FunctionData_SetImeStatusFallback *fd
+      = new FunctionData_SetImeStatusFallback;
+    fd->m_toggle = ToggleType_toggle;
+    return fd;
+  }
+  
+  virtual void load(SettingLoader *i_sl)
+  {
+    if (!i_sl->getOpenParen(false, FunctionData_SetImeStatusFallback::getName()))
+      return;
+    if (i_sl->getCloseParen(false, FunctionData_SetImeStatusFallback::getName()))
+      return;
+    i_sl->load_ARGUMENT(&m_toggle);
+    i_sl->getCloseParen(true, FunctionData_SetImeStatusFallback::getName()); // throw ...
+  }
+
+  virtual void exec(Engine *i_engine, FunctionParam *i_param) const
+  {
+    i_engine->funcSetImeStatusFallback(i_param, m_toggle);
+  }
+
+  inline virtual const _TCHAR *getName() const
+  {
+    return _T("SetImeStatusFallback");
+  }
+
+  virtual tostream &output(tostream &i_ost) const
+  {
+    i_ost << _T("&") << getName();
+    i_ost << _T("(");
+    i_ost << m_toggle;
+    i_ost << _T(") ");
+    return i_ost;
+  }
+
+  virtual FunctionData *clone() const
+  {
+    return new FunctionData_SetImeStatusFallback(*this);
+  }
+};
+
 class FunctionData_SetImeString : public FunctionData
 {
 public:
@@ -3897,6 +3946,7 @@ friend class FunctionData_DirectSSTP;
 friend class FunctionData_PlugIn;
 friend class FunctionData_SetImeConvStatus;
 friend class FunctionData_SetImeStatus;
+friend class FunctionData_SetImeStatusFallback;
 friend class FunctionData_SetImeString;
 friend class FunctionData_MouseHook;
 friend class FunctionData_CancelPrefix;
@@ -3979,6 +4029,7 @@ FunctionCreator functionCreators[] = {
   { _T("PlugIn"), FunctionData_PlugIn::create },
   { _T("SetImeConvStatus"), FunctionData_SetImeConvStatus::create },
   { _T("SetImeStatus"), FunctionData_SetImeStatus::create },
+  { _T("SetImeStatusFallback"), FunctionData_SetImeStatusFallback::create },
   { _T("SetImeString"), FunctionData_SetImeString::create },
   { _T("MouseHook"), FunctionData_MouseHook::create },
   { _T("CancelPrefix"), FunctionData_CancelPrefix::create },

@@ -4304,10 +4304,43 @@ def option UnitID = K2 ExtraInfo 0x56780000</p>
 				key IL-*IC-無変換 = $ToggleIME
 				</font>
 			  </p>
-				<p><font face="ＭＳ Ｐゴシック">なお、IME ON/OFFに関しては、IME自身のかな漢字入力 
+				<p><font face="ＭＳ Ｐゴシック">なお、IME ON/OFFに関しては、IME自身のかな漢字入力
 				ON/OFFキーの設定でも、使いたいキーにもよりますが、実現可能なので、お使いの環境に合わせて、一番、安定して正しく動く設定を、お使いになるのが一番でしょう。</font></p>
 			</div>
-			
+
+		    <dt class="h3"><a name="function_SetImeStatusFallback"><code>
+			<font face="ＭＳ Ｐゴシック">&amp;SetImeStatusFallback(<em>status</em>)</font></code></a><font face="ＭＳ Ｐゴシック">
+			</font>
+
+		    <dd class="d3">
+			<div>
+			  <p>&amp;SetImeStatusFallback</p>
+			  <p><font face="ＭＳ Ｐゴシック">上記の &amp;SetImeStatus
+				と同じ引数( </font><code><font face="ＭＳ Ｐゴシック">on</font></code><font face="ＭＳ Ｐゴシック">,
+				</font> <code><font face="ＭＳ Ｐゴシック">off</font></code><font face="ＭＳ Ｐゴシック">,
+				</font> <code><font face="ＭＳ Ｐゴシック">toggle</font></code><font face="ＭＳ Ｐゴシック">
+				、省略時は </font><code><font face="ＭＳ Ｐゴシック">toggle</font></code><font face="ＭＳ Ｐゴシック">)で
+				IME の ON/OFF を切り替えますが、うまく反映されなかった場合に、自動的に別の手段へ切り替えて再試行します。
+				上記のIEの例のように、ウィンドウごとに &amp;SetImeStatus と $ToggleIME を書き分ける代わりに、この関数1つで済ませたい場合に使用してください。</font></p>
+			  <p><font face="ＭＳ Ｐゴシック">切り替え手順は次の通りです。</font></p>
+			  <ol>
+				<li><font face="ＭＳ Ｐゴシック">&amp;SetImeStatus と同じ経路(対象アプリに常駐しているフックDLLが行う、TSF/IMM32の直接操作)を試す。</font></li>
+				<li><font face="ＭＳ Ｐゴシック">キーボードLLフックモードの場合に限り、それでも反映が確認できなければ、
+				  VK_IME_ON/VK_IME_OFFの仮想キーを送出して再試行する(ドライバ利用モードでは、この手段に対応するスキャンコードが存在しないため、この段は行われません)。</font></li>
+				<li><font face="ＭＳ Ｐゴシック">それでも反映が確認できなければ、$ToggleIME と同じキー(半角/全角など)を送出する。
+				  ただし on/off を明示指定した場合、反映状況が確認できないウィンドウに対しては、誤って逆方向にトグルしてしまうのを避けるため、この最終手段は使用しません
+				  (toggle 指定、または引数省略時は、この制限なく最終手段まで使用します)。</font></li>
+			  </ol>
+			  <p><font face="ＭＳ Ｐゴシック">反映の確認には、&amp;SetImeStatus と同様、TSFの状態監視の仕組みを使用するため、
+				def option UseTSF を無効にしている場合や、対象アプリがTSFに対応していない場合は、確認自体ができません。
+				その場合、on/off を明示指定した呼び出しでは上記の3.の最終手段は使用されず、1.と2.までで終わります。</font></p>
+			  <p class="sample">
+			  <font face="ＭＳ ゴシック">key *IC-変換 = &amp;SetImeStatusFallback(on)<br>
+				key *IC-無変換 = &amp;SetImeStatusFallback(off)
+				</font>
+			  </p>
+			</div>
+
 		    <dt class="h3"><a name="function_SetImeString"><code>
 			<font face="ＭＳ Ｐゴシック">&amp;SetImeString(<em>text</em>)</font></code></a><font face="ＭＳ Ｐゴシック">
 			</font>

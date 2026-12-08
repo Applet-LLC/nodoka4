@@ -634,15 +634,29 @@ static void funcSetImeConvStatus(HWND i_hwnd, int i_status)
 
 	hIMC = ImmGetContext(i_hwnd);
 	if (hIMC == INVALID_HANDLE_VALUE)
+	{
+		NODOKA_TRACE(_T("funcSetImeConvStatus: hwnd=%p ImmGetContext failed\n"), i_hwnd);
 		return;
+	}
 
 	if (ImmGetOpenStatus(hIMC))
 	{
+		DWORD dwConvBefore;
 		ImmGetConversionStatus(hIMC, &dwConv, &dwSent);
+		dwConvBefore = dwConv;
 		//ImmSetConversionStatus(hIMC, 0, 0);
 		//dwConv |= ((DWORD)i_status) & 0x000f;
 		dwConv = (DWORD)i_status;
-		ImmSetConversionStatus(hIMC, dwConv, dwSent);
+		BOOL bResult = ImmSetConversionStatus(hIMC, dwConv, dwSent);
+		DWORD dwConvAfter = dwConvBefore;
+		DWORD dwSentAfter = dwSent;
+		ImmGetConversionStatus(hIMC, &dwConvAfter, &dwSentAfter);
+		NODOKA_TRACE(_T("funcSetImeConvStatus: hwnd=%p requested=0x%04x before=0x%04x ImmSetConversionStatus=%d after=0x%04x\n"),
+					 i_hwnd, (unsigned)dwConv, (unsigned)dwConvBefore, bResult, (unsigned)dwConvAfter);
+	}
+	else
+	{
+		NODOKA_TRACE(_T("funcSetImeConvStatus: hwnd=%p skipped (IME closed)\n"), i_hwnd);
 	}
 	ImmReleaseContext(i_hwnd, hIMC);
 }
@@ -653,10 +667,16 @@ static void funcSetImeStatus(HWND i_hwnd, int i_status)
 	HIMC hIMC;
 	BOOL bSetStatus;
 	BOOL bStatus;
+	BOOL bBefore;
 
 	hIMC = ImmGetContext(i_hwnd);
 	if (hIMC == INVALID_HANDLE_VALUE)
+	{
+		NODOKA_TRACE(_T("funcSetImeStatus: hwnd=%p ImmGetContext failed\n"), i_hwnd);
 		return;
+	}
+
+	bBefore = ImmGetOpenStatus(hIMC);
 
 	if (i_status == 0)
 		bSetStatus = FALSE;
@@ -680,6 +700,9 @@ static void funcSetImeStatus(HWND i_hwnd, int i_status)
 	}
 
 	bStatus = ImmSetOpenStatus(hIMC, bSetStatus);
+	BOOL bAfter = ImmGetOpenStatus(hIMC);
+	NODOKA_TRACE(_T("funcSetImeStatus: hwnd=%p requested=%d before=%d ImmSetOpenStatus=%d after=%d\n"),
+				 i_hwnd, bSetStatus, bBefore, bStatus, bAfter);
 	ImmReleaseContext(i_hwnd, hIMC);
 }
 

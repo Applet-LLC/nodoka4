@@ -424,6 +424,22 @@ private:
 	void injectInputIn(KEYBOARD_INPUT_DATA *i_kid);
 	void injectInputOut(KEYBOARD_INPUT_DATA *i_kid);
 
+	/// stage 1 of &SetImeStatus / &SetImeStatusFallback: post WM_NODOKA_MESSAGE
+	/// to m_hwndFocus so the in-process hook DLL calls ImmSetOpenStatus directly.
+	/// i_status: 0=close, 1=open, -1=toggle (see NodokaMessage_funcSetImeStatus).
+	void postSetImeStatusMessage(int i_status);
+
+	/// stage 2 of &SetImeStatusFallback (LL Hook mode only): synthesize a
+	/// non-toggling VK_IME_ON/VK_IME_OFF via SendInput, tagged so the LL/rawinput
+	/// hook recognizes and passes through its own injected event.
+	void sendImeStatusViaSendInput(bool i_setOpen);
+
+	/// best-effort read of the TSF-observed IME open/close state for m_hwndFocus
+	/// (via g_hookDataExe->pCv, populated by sirius_hook's ITfCompartmentEventSink).
+	/// Returns false if the observed value can't be trusted (compartment not
+	/// effective for this window, or pCv's last-reported window differs).
+	bool tryGetObservedImeOpenStatus(bool *o_isOpen);
+
 	/// keyboard handler thread
 	static unsigned int WINAPI keyboardHandler(void *i_this);
 	///
@@ -774,6 +790,8 @@ private:
 	void funcSetImeConvStatus(FunctionParam *i_param, int i_status);
 	/// set IME open status
 	void funcSetImeStatus(FunctionParam *i_param, ToggleType i_toggle = ToggleType_toggle);
+	/// set IME open status with a mode-dependent fallback chain (in-process IMM32 -> SendInput VK_IME_ON/OFF -> $ToggleIME)
+	void funcSetImeStatusFallback(FunctionParam *i_param, ToggleType i_toggle = ToggleType_toggle);
 	/// set string to IME
 	void funcSetImeString(FunctionParam *i_param, const StrExprArg &i_data);
 	// from yamy 0.03 function.cpp
