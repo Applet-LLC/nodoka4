@@ -63,6 +63,8 @@ typedef UINT(CALLBACK *FUNCTYPE5)(WELL_KNOWN_SID_TYPE, PSID, PSID, DWORD *);
 #ifdef _WIN64
 void run_nodoka_x86(void);
 void exit_nodoka_x86(void);
+void run_nodoka_arm64(void);
+void exit_nodoka_arm64(void);
 #endif
 
 void convertRegistry(void);
@@ -1499,6 +1501,8 @@ public:
 #ifdef _WIN64
 		// load x86 heler&dll, installHooks()
 		run_nodoka_x86();
+		// on an ARM64 host, also the native ARM64 helper&dll (x64 dll cannot be injected into ARM64 processes)
+		run_nodoka_arm64();
 #endif
 
 		// change dir
@@ -1661,6 +1665,7 @@ public:
 #ifdef _WIN64
 		// unload x86 heler&dll, uninstallHoooks()
 		exit_nodoka_x86();
+		exit_nodoka_arm64();
 #endif
 
 		// unload Sirius
@@ -1851,6 +1856,41 @@ void exit_nodoka_x86()
 {
 	HWND hWnd = FindWindow(L"nodoka_helper", NULL);
 	SendMessage(hWnd, WM_CLOSE, 0, 0);
+}
+
+// true when this (emulated) x64 nodoka runs on a native ARM64 Windows
+static bool isArm64Host()
+{
+	typedef BOOL(WINAPI * IsWow64Process2Fn)(HANDLE, USHORT *, USHORT *);
+	HMODULE k32 = GetModuleHandle(L"kernel32.dll");
+	IsWow64Process2Fn fn = k32 ? (IsWow64Process2Fn)GetProcAddress(k32, "IsWow64Process2") : NULL;
+	if (!fn)
+		return false;
+	USHORT processMachine = 0, nativeMachine = 0;
+	return fn(GetCurrentProcess(), &processMachine, &nativeMachine) && nativeMachine == IMAGE_FILE_MACHINE_ARM64;
+}
+
+// nodoka ARM64 dll load, hook (ARM64 host only)
+void run_nodoka_arm64()
+{
+	if (!isArm64Host())
+		return;
+
+	SHELLEXECUTEINFO shExecInfo;
+	ZeroMemory(&shExecInfo, sizeof(shExecInfo));
+	shExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
+	shExecInfo.fMask = SEE_MASK_FLAG_NO_UI;
+	shExecInfo.lpVerb = L"open";
+	shExecInfo.lpFile = L"nodoka_helper_arm64.exe";
+	shExecInfo.nShow = SW_HIDE;
+	ShellExecuteEx(&shExecInfo);
+}
+
+void exit_nodoka_arm64()
+{
+	HWND hWnd = FindWindow(L"nodoka_helper_arm64", NULL);
+	if (hWnd)
+		SendMessage(hWnd, WM_CLOSE, 0, 0);
 }
 #endif
 

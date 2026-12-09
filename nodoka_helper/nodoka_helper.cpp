@@ -13,6 +13,21 @@
 
 #define MAX_LOADSTRING 100
 
+// The same source builds the x86 helper (nodoka_helper.exe) and the native ARM64 helper
+// (nodoka_helper_arm64.exe, NODOKA_HELPER_ARM64). Only the names differ.
+#ifdef NODOKA_HELPER_ARM64
+#define HELPER_MUTEX_NAME MUTEX_NODOKA_HELPER_ARM64_EXCLUSIVE_RUNNING
+#define HELPER_WINDOW_CLASS _T("nodoka_helper_arm64")
+#define HELPER_NODOKA_DLL _T("\\nodoka_arm64.dll")
+#define HELPER_SIRIUS_DLL_W _T("\\sirius_hook_for_nodoka_arm64.dll")
+#define HELPER_SIRIUS_DLL_A "sirius_hook_for_nodoka_arm64.dll"
+#else
+#define HELPER_MUTEX_NAME MUTEX_NODOKA_HELPER_EXCLUSIVE_RUNNING
+#define HELPER_NODOKA_DLL _T("\\nodoka.dll")
+#define HELPER_SIRIUS_DLL_W _T("\\sirius_hook_for_nodoka_x86.dll")
+#define HELPER_SIRIUS_DLL_A "sirius_hook_for_nodoka_x86.dll"
+#endif
+
 typedef SIRIUS_HOOK_API CcommonValues *(*SiriusSetupHookPtr)(DWORD dwMessageId);
 typedef SIRIUS_HOOK_API void *(*SiriusReleaseHookPtr)();
 
@@ -43,7 +58,7 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 	MSG msg;
 
 	// 二重起動をチェックします。
-	HANDLE mutex = CreateMutex((SECURITY_ATTRIBUTES *)NULL, TRUE, MUTEX_NODOKA_HELPER_EXCLUSIVE_RUNNING);
+	HANDLE mutex = CreateMutex((SECURITY_ATTRIBUTES *)NULL, TRUE, HELPER_MUTEX_NAME);
 	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{
 		return FALSE;
@@ -52,6 +67,10 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 	// グローバル文字列を初期化しています。
 	LoadString(hInstance, IDS_APP_TITLE, szTitle, MAX_LOADSTRING);
 	LoadString(hInstance, IDC_NODOKA_HELPER, szWindowClass, MAX_LOADSTRING);
+#ifdef NODOKA_HELPER_ARM64
+	// distinct window class so the x64 nodoka can find and close each helper separately
+	_tcscpy_s(szWindowClass, MAX_LOADSTRING, HELPER_WINDOW_CLASS);
+#endif
 	MyRegisterClass(hInstance);
 
 	// アプリケーションの初期化を実行します:
@@ -68,8 +87,16 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 		TCHAR *last = _tcsrchr(modPath, _T('\\'));
 		if (last) *last = _T('\0');
 		tstring dir(modPath);
-		bool hookOK = verifyDllSignature(dir + _T("\\nodoka.dll"))
-		           && verifyDllSignature(dir + _T("\\sirius_hook_for_nodoka_x86.dll"));
+#ifdef NODOKA_HELPER_ARM64
+		// the ARM64 sirius_hook is optional until it is shipped: verify it only when present
+		tstring siriusPath = dir + HELPER_SIRIUS_DLL_W;
+		bool siriusOK = (GetFileAttributes(siriusPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+		             || verifyDllSignature(siriusPath);
+		bool hookOK = verifyDllSignature(dir + HELPER_NODOKA_DLL) && siriusOK;
+#else
+		bool hookOK = verifyDllSignature(dir + HELPER_NODOKA_DLL)
+		           && verifyDllSignature(dir + HELPER_SIRIUS_DLL_W);
+#endif
 		if (!hookOK)
 		{
 			OutputDebugString(_T("[nodoka_helper][WARNING] Hook DLL signature verification failed - degraded operation is in progress\n"));
@@ -81,10 +108,13 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 	CHECK_FALSE(installHooks());
 
 	// load sirius_hook dll
-	hMsctf = LoadLibraryA("sirius_hook_for_nodoka_x86.dll");
+	hMsctf = LoadLibraryA(HELPER_SIRIUS_DLL_A);
 
-	mySiriusSetupHook  = (SiriusSetupHookPtr)GetProcAddress(hMsctf, "SiriusSetupHook");
-	mySiriusReleaseHook = (SiriusReleaseHookPtr)GetProcAddress(hMsctf, "SiriusReleaseHook");
+	if (hMsctf != NULL)
+	{
+		mySiriusSetupHook  = (SiriusSetupHookPtr)GetProcAddress(hMsctf, "SiriusSetupHook");
+		mySiriusReleaseHook = (SiriusReleaseHookPtr)GetProcAddress(hMsctf, "SiriusReleaseHook");
+	}
 
 skip_hooks:
 	DWORD wm_sirius_control = RegisterWindowMessage(L"WM_SIRIUS_CONTROL");

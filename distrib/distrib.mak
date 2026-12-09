@@ -47,6 +47,8 @@ DISTRIB_BIN	=												\
 		..\Win32\Release\setup.exe							\
 		..\x64\Release\setup64.exe							\
 		..\ARM64\Release\setup_arm64.exe						\
+		..\ARM64\Release\nodoka_arm64.dll					\
+		..\ARM64\Release\nodoka_helper_arm64.exe				\
 		..\Win32\Release\nshell.exe							\
 		..\x64\Release\nshell64.exe							\
 		..\Win32\Release\gamepad.dll						\
@@ -237,6 +239,8 @@ DISTRIB_PDB		=								\
 		..\x64\Release\nodoka64.dll.pdb			\
 		..\x64\Release\nodoka64.exe.pdb			\
 		..\Win32\Release\nodoka_helper.exe.pdb	\
+		..\ARM64\Release\nodoka_arm64.dll.pdb		\
+		..\ARM64\Release\nodoka_helper_arm64.exe.pdb	\
 		$(PDB_X86)								\
 		$(PDB_X64)								\
 		$(PDB_D2X64)							\
@@ -287,6 +291,8 @@ SIGN_VERIFY	=											\
 		..\Win32\Release\setup.exe						\
 		..\x64\Release\setup64.exe						\
 		..\ARM64\Release\setup_arm64.exe				\
+		..\ARM64\Release\nodoka_arm64.dll			\
+		..\ARM64\Release\nodoka_helper_arm64.exe		\
 		..\Win32\Release\nshell.exe						\
 		..\x64\Release\nshell64.exe						\
 		..\Win32\Release\gamepad.dll					\

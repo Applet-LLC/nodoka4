@@ -78,12 +78,19 @@ const SetupFile::Data g_setupFiles[] =
 		// setup_arm64.exe (ネイティブARM64インストーラー本体)。
 		SN(File, ARM64, "setup_arm64.exe", ToDest),
 
+		// ネイティブARM64のフックDLLとヘルパー。ARM64プロセスにはx64のnodoka64.dllを
+		// 注入できないため、x64のnodoka64.exe(エミュレーション)が起動時にヘルパーを起動する。
+		SN(Dll, ARM64, "nodoka_arm64.dll", ToDest),
+		SN(File, ARM64, "nodoka_helper_arm64.exe", ToDest),
+
 		// PDB files for crash analysis
 		SN(File, ALL,  "nodoka.dll.pdb",          ToDest),
 		SN(File, ALL,  "nodoka.exe.pdb",           ToDest),
 		SN(File, AMD64OrARM64, "nodoka64.dll.pdb",        ToDest),
 		SN(File, AMD64OrARM64, "nodoka64.exe.pdb",        ToDest),
 		SN(File, AMD64OrARM64, "nodoka_helper.exe.pdb",   ToDest),
+		SN(File, ARM64, "nodoka_arm64.dll.pdb",           ToDest),
+		SN(File, ARM64, "nodoka_helper_arm64.exe.pdb",    ToDest),
 
 		// drivers
 		// DriverManager executables

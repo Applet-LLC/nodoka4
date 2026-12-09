@@ -21,6 +21,8 @@ TARGET_BIN	= ..\Win32\Release\nodoka.exe		\
 		..\Win32\Release\setup.exe			\
 		..\x64\Release\setup64.exe			\
 		..\ARM64\Release\setup_arm64.exe	\
+		..\ARM64\Release\nodoka_arm64.dll	\
+		..\ARM64\Release\nodoka_helper_arm64.exe	\
 		..\Win32\Release\nshell.exe			\
 		..\x64\Release\nshell64.exe			\
 		..\Win32\Release\gamepad.dll		\
