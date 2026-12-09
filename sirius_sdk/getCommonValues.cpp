@@ -15,8 +15,8 @@
 // commonValues.h
 #include "..\..\include\sirius\commonValues.h"
 
-typedef SIRIUS_HOOK_API CcommonValues *(*SiriusSetupHookPtr)(DWORD dwMessageId);
-typedef SIRIUS_HOOK_API void *(*SiriusReleaseHookPtr)();
+typedef SIRIUS_HOOK_API CcommonValues* (*SiriusSetupHookPtr)(DWORD dwMessageId);
+typedef SIRIUS_HOOK_API void* (*SiriusReleaseHookPtr)();
 
 static CRITICAL_SECTION cs;
 static int polling_status;
@@ -55,7 +55,7 @@ DWORD WINAPI ui_polling(LPVOID)
   return 0;
 }
 
-int _tmain(int argc, _TCHAR *argv[])
+int _tmain(int argc, _TCHAR* argv[])
 {
   HMODULE hMsctf = NULL;
 #ifdef _WIN64
@@ -66,14 +66,13 @@ int _tmain(int argc, _TCHAR *argv[])
   SiriusSetupHookPtr mySiriusSetupHook = (SiriusSetupHookPtr)GetProcAddress(hMsctf, "SiriusSetupHook");
   SiriusReleaseHookPtr mySiriusReleaseHook = (SiriusReleaseHookPtr)GetProcAddress(hMsctf, "SiriusReleaseHook");
   DWORD wm_sirius_control = RegisterWindowMessage(L"WM_SIRIUS_CONTROL");
-  CcommonValues *pCv = mySiriusSetupHook(wm_sirius_control);
+  CcommonValues* pCv = mySiriusSetupHook(wm_sirius_control);
 
   OpenPollingStatus();
   CreateThread(NULL, 0, ui_polling, NULL, 0, NULL);
-  while (GetPollingStatus() == 1)
-  {
+  while (GetPollingStatus() == 1) {
     wprintf(L"m_ishooked = %d\n", pCv->m_isHooked);
-    wprintf(L"m_supportTsf is %s\n", pCv->m_supportTsf ? L"enable" : L"disable");
+	wprintf(L"m_supportTsf is %s\n", pCv->m_supportTsf ? L"enable" : L"disable");
     wprintf(L"IL support %s; -IL=%s\n", pCv->m_supportTsfOpenClose ? L"enable" : L"disable", pCv->m_bImeStatus ? L"ON" : L"OFF");
     wprintf(L"IC support %d; -IC=%d\n", pCv->m_supportTsfComposition, pCv->m_Composition);
     wprintf(L"conv support %s; conv=%4x\n", pCv->m_supportTsfConversion ? L"enable" : L"disable", pCv->m_conversion);
@@ -82,7 +81,7 @@ int _tmain(int argc, _TCHAR *argv[])
   ClosePollingStatus();
   mySiriusReleaseHook();
 
-  DWORD_PTR dwResult;
+  DWORD_PTR dwResult; 
   SendMessageTimeout(HWND_BROADCAST, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 5000, &dwResult);
 
   return 0;

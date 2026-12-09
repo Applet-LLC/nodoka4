@@ -20,29 +20,28 @@
 #define MAX_REPLACE_SIZE 256
 #define NATURE_SIZE 256
 
-enum cmd
-{
-    e_null = 0,
-    e_imeClear,
-    e_getImeString,
-    e_peekMessage,
-    e_peekKeyMessage,
-    //      e_getFocus,
-    e_getImeStatus,
-    e_getImeStatusEx,
-    e_imeOpen,
-    e_getImeStatus2 = 10
+enum cmd {
+        e_null = 0,
+        e_imeClear,
+        e_getImeString,
+        e_peekMessage,
+        e_peekKeyMessage,
+//      e_getFocus,
+        e_getImeStatus,
+        e_getImeStatusEx,
+        e_imeOpen,
+        e_getImeStatus2 = 10
 };
 
-struct CcommonValues
+struct CcommonValues  
 {
     HWND m_hWndFocus;
 #ifndef _WIN64
-    char *dmy1;
+    char* dmy1;
 #endif
     HWND m_hWndFront;
 #ifndef _WIN64
-    char *dmy2;
+    char* dmy2;
 #endif
     WCHAR m_strNatureBuffer[NATURE_SIZE];
     WCHAR m_strImeBuffer[MAX_REPLACE_SIZE];
@@ -83,14 +82,13 @@ struct CcommonValues
 #define SIRIUS_HOOK_API __declspec(dllimport)
 #endif
 
-extern "C"
-{
-    SIRIUS_HOOK_API void insertNatureBuffer(LPCWSTR str);
-    SIRIUS_HOOK_API void deleteNatureBuffer(int count);
-    SIRIUS_HOOK_API void clearNatureBuffer();
-    SIRIUS_HOOK_API void SiriusReleaseHook();
-    SIRIUS_HOOK_API CcommonValues *SiriusSetupHook(DWORD dwMessageId);
-    SIRIUS_HOOK_API CcommonValues *SiriusCommonValue();
+extern "C" {
+  SIRIUS_HOOK_API void insertNatureBuffer(LPCWSTR str);
+  SIRIUS_HOOK_API void deleteNatureBuffer(int count);
+  SIRIUS_HOOK_API void clearNatureBuffer();
+  SIRIUS_HOOK_API void SiriusReleaseHook();
+  SIRIUS_HOOK_API CcommonValues* SiriusSetupHook(DWORD dwMessageId);
+  SIRIUS_HOOK_API CcommonValues* SiriusCommonValue();
 };
 
 #endif // !defined(AFX_COMMONVALUES_H__E5ADF547_DF32_4834_A7DD_9396EA49100B__INCLUDED_)
