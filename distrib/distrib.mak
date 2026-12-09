@@ -302,6 +302,7 @@ SIGN_VERIFY	=											\
 		..\distrib\files\dotnet_starter.exe				\
 		..\sirius_sdk\sirius_hook_for_nodoka_x86.dll	\
 		..\sirius_sdk\sirius_hook_for_nodoka_x64.dll	\
+		..\sirius_sdk\sirius_hook_for_nodoka_arm64.dll	\
 		..\Win32\ats4nodoka\ats4nodoka.dll				\
 		..\x64\ats4nodoka\ats4nodoka64.dll				\
 		..\Win32\cts4nodoka\cts4nodoka.dll				\

@@ -82,6 +82,7 @@ const SetupFile::Data g_setupFiles[] =
 		// 注入できないため、x64のnodoka64.exe(エミュレーション)が起動時にヘルパーを起動する。
 		SN(Dll, ARM64, "nodoka_arm64.dll", ToDest),
 		SN(File, ARM64, "nodoka_helper_arm64.exe", ToDest),
+		SN(Dll, ARM64, "sirius_hook_for_nodoka_arm64.dll", ToDest),
 
 		// PDB files for crash analysis
 		SN(File, ALL,  "nodoka.dll.pdb",          ToDest),
