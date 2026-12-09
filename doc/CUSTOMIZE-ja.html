@@ -262,6 +262,26 @@
 					UseDoublePress行が無ければ、表示されません。詳細については、<a target="MANUAL" href="#def_option_UnitID">def 
 					option UseDoublePress</a>の説明をご覧ください。<br></font>
 				</ul>
+				<p class="auto-style4">■ 
+				<a name="SEL-Modifier">テキスト選択状態を示すモディファイヤ</a></p>
+				<ul>
+					<li><code><font face="ＭＳ Ｐゴシック"><a name="SEL">SEL-</a></font></code><font face="ＭＳ Ｐゴシック">
+				は、フォーカスのある入力欄で、テキストが範囲選択されていることを表します。<br>
+				設定ファイルのどこにも SEL- を書かなければ、選択状態の検出は行われません。SEL- を付けない定義は、選択の有無にかかわらず一致します。<br>
+				後に書いた定義が先に照合されるので、SEL- を付けない定義を先に、SEL- を付けた定義を後に書きます。</font>
+				<p class="sample">
+				<font face="ＭＳ ゴシック">key F9&nbsp;&nbsp;&nbsp;&nbsp; = &amp;SendText("通常")<br>
+				key SEL-F9 = &amp;SendText("選択中")</font></p>
+				<p><font face="ＭＳ Ｐゴシック">検出の方法と制約は、次のとおりです。</font></p>
+				<ul>
+					<li><font face="ＭＳ Ｐゴシック">標準の Edit / RichEdit は、選択位置を直接調べます。それ以外のアプリは、UI Automation（TextPattern）で調べます。</font></li>
+					<li><font face="ＭＳ Ｐゴシック">UI Automation の問い合わせは、キーを押すたびに別スレッドで行います。結果を待つのは最大 30ms です。応答の遅いアプリでは、選択した直後のキーが、選択前の状態として扱われることがあります。</font></li>
+					<li><font face="ＭＳ Ｐゴシック">TextPattern を公開していないアプリでは、常に「選択なし」になります。</font></li>
+					<li><font face="ＭＳ Ｐゴシック">Visual Studio Code は、既定の設定では選択範囲を公開しません。VS Code の設定（settings.json）に <code>"editor.accessibilitySupport": "on"</code> を加えると検出できます。これは nodoka の設定ではなく、VS Code 側の設定です。</font></li>
+					<li><font face="ＭＳ Ｐゴシック">Edge や Chrome では、起動直後の確認ダイアログなどでフォーカスの通知が遅れると、検出できないことがあります。</font></li>
+					<li><font face="ＭＳ Ｐゴシック">ログウィンドウでは、選択状態が変わったときに <code>* SEL: ...</code> の行が出ます。動かないときの手がかりにしてください。</font></li>
+				</ul>
+				</ul>
 				<p><font face="ＭＳ Ｐゴシック"><br></font>
 			</div>
 			  <dt class="h3"><font face="ＭＳ Ｐゴシック"><a name="ignoreModifier">

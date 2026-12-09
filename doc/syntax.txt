@@ -23,7 +23,7 @@
 #		   "MAX-", "MIN-", "MMAX-", "MMIN-",
 #		   "T-", "TS-",
 #		   "TL-", "TLS-",
-#		   "TR-", "TRS-",
+#		   "TR-", "TRS-", "SEL-",
 #		   /L[0-9]/, "U-" and "D-"
 #		   are specified with "*"
 #		2. all other modifiers are specified with "~"
@@ -216,6 +216,7 @@
 		| "TLS-"	# same as "TL-" except for sticky up to release all keys
 		| "TR-"		# if finger on touchpad Right Area
 		| "TRS-"	# same as "TR-" except for sticky up to release all keys
+		| "SEL-"	# if text is selected in the focused control
 		| /M[0-9]/	# user defined modifier
 		| /L[0-9]/	# user defined lock
 
