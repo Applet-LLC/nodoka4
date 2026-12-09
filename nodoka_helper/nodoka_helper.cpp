@@ -87,16 +87,11 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 		TCHAR *last = _tcsrchr(modPath, _T('\\'));
 		if (last) *last = _T('\0');
 		tstring dir(modPath);
-#ifdef NODOKA_HELPER_ARM64
-		// the ARM64 sirius_hook is optional until it is shipped: verify it only when present
+		// sirius_hook is optional: verify it only when present (a missing DLL just disables IME state)
 		tstring siriusPath = dir + HELPER_SIRIUS_DLL_W;
 		bool siriusOK = (GetFileAttributes(siriusPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 		             || verifyDllSignature(siriusPath);
 		bool hookOK = verifyDllSignature(dir + HELPER_NODOKA_DLL) && siriusOK;
-#else
-		bool hookOK = verifyDllSignature(dir + HELPER_NODOKA_DLL)
-		           && verifyDllSignature(dir + HELPER_SIRIUS_DLL_W);
-#endif
 		if (!hookOK)
 		{
 			OutputDebugString(_T("[nodoka_helper][WARNING] Hook DLL signature verification failed - degraded operation is in progress\n"));

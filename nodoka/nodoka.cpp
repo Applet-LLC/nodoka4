@@ -1466,11 +1466,14 @@ public:
 			tstringi dir = pathRemoveFileSpec(tstringi(modPath));
 #ifdef _WIN64
 			bool nodokaDllOK = verifyDllSignature(dir + _T("\\nodoka64.dll"));
-			bool siriusDllOK = verifyDllSignature(dir + _T("\\sirius_hook_for_nodoka_x64.dll"));
+			tstringi siriusPath = dir + _T("\\sirius_hook_for_nodoka_x64.dll");
 #else
 			bool nodokaDllOK = verifyDllSignature(dir + _T("\\nodoka.dll"));
-			bool siriusDllOK = verifyDllSignature(dir + _T("\\sirius_hook_for_nodoka_x86.dll"));
+			tstringi siriusPath = dir + _T("\\sirius_hook_for_nodoka_x86.dll");
 #endif
+			// sirius_hook is optional: verify it only when present
+			bool siriusDllOK = (GetFileAttributes(siriusPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+			                || verifyDllSignature(siriusPath);
 			if (!nodokaDllOK || !siriusDllOK)
 				g_hookDllStatus = _T("[WARNING] Hook DLL signature verification failed - degraded operation is in progress");
 		}
@@ -1487,8 +1490,11 @@ public:
 #else
 			hMsctf = LoadLibraryA("sirius_hook_for_nodoka_x86.dll");
 #endif
-			mySiriusSetupHook  = (SiriusSetupHookPtr)GetProcAddress(hMsctf, "SiriusSetupHook");
-			mySiriusReleaseHook = (SiriusReleaseHookPtr)GetProcAddress(hMsctf, "SiriusReleaseHook");
+			if (hMsctf != NULL)
+			{
+				mySiriusSetupHook  = (SiriusSetupHookPtr)GetProcAddress(hMsctf, "SiriusSetupHook");
+				mySiriusReleaseHook = (SiriusReleaseHookPtr)GetProcAddress(hMsctf, "SiriusReleaseHook");
+			}
 		}
 
 		DWORD wm_sirius_control = RegisterWindowMessage(L"WM_SIRIUS_CONTROL");
