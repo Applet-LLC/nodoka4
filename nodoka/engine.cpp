@@ -176,6 +176,23 @@ restart:
 	return false;
 }
 
+// log SEL- detection only when (hwnd, source, result) changes, to keep the log readable
+static void logTextSelection(tomsgstream &i_log, HWND i_hwnd, const _TCHAR *i_via, bool i_selected, const _TCHAR *i_detail)
+{
+	static HWND lastHwnd = NULL;
+	static const _TCHAR *lastVia = NULL;
+	static bool lastSelected = false;
+	if (lastHwnd == i_hwnd && lastVia == i_via && lastSelected == i_selected)
+		return;
+	lastHwnd = i_hwnd;
+	lastVia = i_via;
+	lastSelected = i_selected;
+	Acquire a(&i_log, 1);
+	i_log << _T("* SEL: hwnd=") << std::hex << (DWORD_PTR)i_hwnd << std::dec
+		  << _T(" via=") << i_via << _T(" selected=") << (i_selected ? 1 : 0)
+		  << _T(" ") << i_detail << std::endl;
+}
+
 // check if the focused control currently has a text selection (SEL- modifier, Issue #21)
 bool Engine::checkTextSelection()
 {
@@ -185,17 +202,33 @@ bool Engine::checkTextSelection()
 	HWND hwnd = m_hwndFocus;
 	if (!hwnd)
 	{
+		// the hook may not report focus for some apps (e.g. Electron); ask the system instead
+		HWND fg = GetForegroundWindow();
+		GUITHREADINFO gti;
+		ZeroMemory(&gti, sizeof(gti));
+		gti.cbSize = sizeof(gti);
+		if (fg && GetGUIThreadInfo(GetWindowThreadProcessId(fg, NULL), &gti))
+			hwnd = gti.hwndFocus ? gti.hwndFocus : fg;
+		else
+			hwnd = fg;
+	}
+	if (!hwnd)
+	{
 		m_currentLock.off(Modifier::Type_TextSelected);
 		return false;
 	}
 
-	// Only trust EM_GETSEL for controls that look like a standard Edit/RichEdit (native or
-	// WinForms-hosted, e.g. "Edit", "RichEdit20W", "WindowsForms10.EDIT.app.*"). For anything
-	// else DefWindowProc silently leaves the pointers untouched, which would be indistinguishable
-	// from "no selection" and would mask apps that actually need the UI Automation fallback.
-	bool looksLikeEdit = false;
-	if (m_currentFocusOfThread)
-		looksLikeEdit = (StrStrI(m_currentFocusOfThread->m_className.c_str(), _T("Edit")) != NULL);
+	// Use the focus window's *own* class. m_currentFocusOfThread->m_className is a chain
+	// "child:parent:...:toplevel", so matching "Edit" against it also hits non-edit windows
+	// whose ancestor is an Edit; EM_GETSEL on those silently reports "no selection" and
+	// would mask the UI Automation fallback.
+	_TCHAR cls[128] = _T("");
+	GetClassName(hwnd, cls, NUMBER_OF(cls));
+	// Classic Edit / RichEdit: EM_GETSEL is authoritative (both "selected" and "not selected").
+	const bool isClassicEdit = (_tcsicmp(cls, _T("Edit")) == 0) || (_tcsnicmp(cls, _T("RichEdit"), 8) == 0 && _tcsicmp(cls, _T("RichEditD2DPT")) != 0);
+	// Other controls that merely look like an Edit (RichEditD2DPT, WinForms EDIT, ...): a
+	// positive EM_GETSEL result can be trusted, a negative one cannot -> consult UI Automation.
+	const bool looksLikeEdit = isClassicEdit || (StrStrI(cls, _T("Edit")) != NULL);
 
 	if (looksLikeEdit)
 	{
@@ -210,16 +243,23 @@ bool Engine::checkTextSelection()
 		if (sent != 0)
 		{
 			bool hasSelection = (start != end);
-			m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
+			if (isClassicEdit || hasSelection)
+			{
+				m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
+				TCHAR detail[160];
+				_stprintf_s(detail, _T("class=%s start=%lu end=%lu"), cls, (unsigned long)start, (unsigned long)end);
+				logTextSelection(m_log, hwnd, _T("EM_GETSEL"), hasSelection, detail);
 
-			// keep the async cache aligned so a later fallback (focus moves to a non-Edit
-			// control) doesn't start from stale data
-			Acquire a(&m_csTextSelection);
-			m_textSelectionCachedHwnd = hwnd;
-			m_textSelectionCachedHasSelection = hasSelection;
-			return hasSelection;
+				// keep the async cache aligned so a later fallback (focus moves to a non-Edit
+				// control) doesn't start from stale data
+				Acquire a(&m_csTextSelection);
+				m_textSelectionCachedHwnd = hwnd;
+				m_textSelectionCachedHasSelection = hasSelection;
+				return hasSelection;
+			}
+			// negative result from a non-classic control: fall through to UI Automation
 		}
-		// timed out: fall through to the async UI Automation cache below
+		// timed out / inconclusive: fall through to the async UI Automation cache below
 	}
 
 	// Fallback: read whatever the UI Automation worker last found for this HWND (never
@@ -232,7 +272,9 @@ bool Engine::checkTextSelection()
 		Acquire a(&m_csTextSelection);
 		if (m_textSelectionCachedHwnd == hwnd)
 			hasSelection = m_textSelectionCachedHasSelection;
-		if (m_textSelectionRequestHwnd != hwnd || (now - m_textSelectionLastRequestTick) >= 150)
+		// no time throttle: ask on every key so the answer is ready before the key that needs it;
+		// requests arriving while the worker is busy coalesce in the auto-reset event
+		if (true)
 		{
 			m_textSelectionRequestHwnd = hwnd;
 			m_textSelectionLastRequestTick = now;
@@ -240,9 +282,22 @@ bool Engine::checkTextSelection()
 		}
 	}
 	if (doRequest)
+	{
+		// give the worker a short time to answer so the result is usually current
+		ResetEvent(m_textSelectionDoneEvent);
 		SetEvent(m_textSelectionRequestEvent);
+		if (WaitForSingleObject(m_textSelectionDoneEvent, 30) == WAIT_OBJECT_0)
+		{
+			Acquire a(&m_csTextSelection);
+			if (m_textSelectionCachedHwnd == hwnd)
+				hasSelection = m_textSelectionCachedHasSelection;
+		}
+	}
 
 	m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
+	TCHAR detail[160];
+	_stprintf_s(detail, _T("class=%s (UIA cache)"), cls);
+	logTextSelection(m_log, hwnd, _T("UIA"), hasSelection, detail);
 	return hasSelection;
 }
 
@@ -261,8 +316,29 @@ void Engine::textSelectionWorker()
 	HRESULT hrCo = CoInitializeEx(NULL, COINIT_MULTITHREADED);
 
 	IUIAutomation *uia = NULL;
-	CoCreateInstance(CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER,
+	// CUIAutomation8 (Win8+) supports IUIAutomation6 timeouts; fall back to the original class
+	HRESULT hrUia = CoCreateInstance(CLSID_CUIAutomation8, NULL, CLSCTX_INPROC_SERVER,
 					  IID_IUIAutomation, (void **)&uia);
+	if (FAILED(hrUia) || !uia)
+		hrUia = CoCreateInstance(CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER,
+					  IID_IUIAutomation, (void **)&uia);
+	if (SUCCEEDED(hrUia) && uia)
+	{
+		// Chromium can stall UIA calls for seconds; cap them so the worker keeps up with keys
+		IUIAutomation6 *uia6 = NULL;
+		if (SUCCEEDED(uia->QueryInterface(IID_IUIAutomation6, (void **)&uia6)) && uia6)
+		{
+			uia6->put_ConnectionTimeout(200);
+			uia6->put_TransactionTimeout(200);
+			uia6->Release();
+		}
+	}
+	if (FAILED(hrUia) || !uia)
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* SEL(UIA worker): CoCreateInstance(CUIAutomation) failed hr=0x")
+			  << std::hex << (unsigned long)hrUia << std::dec << std::endl;
+	}
 
 	while (!m_doTextSelectionForceTerminate)
 	{
@@ -276,24 +352,50 @@ void Engine::textSelectionWorker()
 			hwnd = m_textSelectionRequestHwnd;
 		}
 		if (!hwnd || !uia)
-			continue;
-
-		bool hasSelection = false;
-
-		IUIAutomationElement *element = NULL;
-		if (SUCCEEDED(uia->ElementFromHandle(hwnd, &element)) && element)
 		{
+			SetEvent(m_textSelectionDoneEvent);
+			continue;
+		}
+
+		DWORD queryStart = GetTickCount();
+		bool hasSelection = false;
+		const _TCHAR *uiaStage = _T("no-element");
+		TCHAR uiaDetail[200] = _T("");
+
+		// Prefer the element that actually has keyboard focus (works across processes and for
+		// Chromium/Office/Electron, whose HWND root element has no TextPattern); fall back to
+		// the element for the focus HWND.
+		IUIAutomationElement *element = NULL;
+		HRESULT hrElem = uia->GetFocusedElement(&element);
+		if (FAILED(hrElem) || !element)
+		{
+			element = NULL;
+			hrElem = uia->ElementFromHandle(hwnd, &element);
+		}
+		if (SUCCEEDED(hrElem) && element)
+		{
+			uiaStage = _T("no-TextPattern");
+			{
+				BSTR ecls = NULL;
+				CONTROLTYPEID ctype = 0;
+				element->get_CurrentClassName(&ecls);
+				element->get_CurrentControlType(&ctype);
+				_stprintf_s(uiaDetail, _T(" elemClass=%s ctype=%d"), ecls ? ecls : L"", (int)ctype);
+				if (ecls) SysFreeString(ecls);
+			}
 			IUnknown *patternUnk = NULL;
 			if (SUCCEEDED(element->GetCurrentPattern(UIA_TextPatternId, &patternUnk)) && patternUnk)
 			{
 				IUIAutomationTextPattern *textPattern = NULL;
 				if (SUCCEEDED(patternUnk->QueryInterface(IID_IUIAutomationTextPattern, (void **)&textPattern)) && textPattern)
 				{
+					uiaStage = _T("TextPattern");
 					IUIAutomationTextRangeArray *ranges = NULL;
 					if (SUCCEEDED(textPattern->GetSelection(&ranges)) && ranges)
 					{
 						int count = 0;
 						ranges->get_Length(&count);
+						_stprintf_s(uiaDetail + _tcslen(uiaDetail), 200 - _tcslen(uiaDetail), _T(" ranges=%d"), count);
 						for (int i = 0; i < count && !hasSelection; ++i)
 						{
 							IUIAutomationTextRange *range = NULL;
@@ -326,7 +428,30 @@ void Engine::textSelectionWorker()
 			m_textSelectionCachedHwnd = hwnd;
 			m_textSelectionCachedHasSelection = hasSelection;
 		}
-	}
+		{
+			static bool lastSel = false;
+			static const _TCHAR *lastStage = NULL;
+			static HWND lastHwnd = NULL;
+			static std::basic_string<TCHAR> lastDetail;
+			if (lastSel != hasSelection || lastStage != uiaStage || lastHwnd != hwnd || lastDetail != uiaDetail)
+			{
+				lastSel = hasSelection; lastStage = uiaStage; lastHwnd = hwnd; lastDetail = uiaDetail;
+				Acquire a(&m_log, 1);
+				m_log << _T("* SEL(UIA worker): hwnd=") << std::hex << (DWORD_PTR)hwnd << std::dec
+					<< _T(" stage=") << uiaStage << _T(" selected=") << (hasSelection ? 1 : 0) << uiaDetail << std::endl;
+				}
+			}
+			{
+				DWORD elapsed = GetTickCount() - queryStart;
+				if (elapsed >= 100)
+				{
+					Acquire a(&m_log, 1);
+					m_log << _T("* SEL(UIA worker): slow query ") << elapsed << _T("ms hwnd=")
+						  << std::hex << (DWORD_PTR)hwnd << std::dec << std::endl;
+				}
+			}
+			SetEvent(m_textSelectionDoneEvent);
+		}
 
 	if (uia)
 		uia->Release();
@@ -4229,6 +4354,7 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_textSelectionThreadHandle(NULL),
 	  m_textSelectionThreadId(0),
 	  m_textSelectionRequestEvent(NULL),
+	  m_textSelectionDoneEvent(NULL),
 	  m_doTextSelectionForceTerminate(false),
 	  m_textSelectionRequestHwnd(NULL),
 	  m_textSelectionLastRequestTick(0),
@@ -4621,6 +4747,7 @@ void Engine::start()
 	// loaded keymap actually uses SEL-, so users who don't use the feature pay nothing.
 	m_doTextSelectionForceTerminate = false;
 	CHECK_TRUE(m_textSelectionRequestEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
+	CHECK_TRUE(m_textSelectionDoneEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
 	CHECK_TRUE(m_textSelectionThreadHandle = (HANDLE)_beginthreadex(NULL, 0, textSelectionWorker, this, 0, &m_textSelectionThreadId));
 
 	// for CheckModifier thread
@@ -4851,6 +4978,7 @@ void Engine::stop()
 	if (m_comboCancelEvent)  { CloseHandle(m_comboCancelEvent);  m_comboCancelEvent  = NULL; }
 	if (m_comboExpiredEvent) { CloseHandle(m_comboExpiredEvent); m_comboExpiredEvent = NULL; }
 	if (m_textSelectionRequestEvent) { CloseHandle(m_textSelectionRequestEvent); m_textSelectionRequestEvent = NULL; }
+	if (m_textSelectionDoneEvent) { CloseHandle(m_textSelectionDoneEvent); m_textSelectionDoneEvent = NULL; }
 }
 
 bool Engine::pause()

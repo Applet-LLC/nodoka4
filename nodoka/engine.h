@@ -344,6 +344,7 @@ private:
 	HANDLE   m_textSelectionThreadHandle;
 	unsigned m_textSelectionThreadId;
 	HANDLE   m_textSelectionRequestEvent;        ///< auto-reset: main→worker: HWND changed, please re-check
+	HANDLE   m_textSelectionDoneEvent;           ///< auto-reset: worker→main: a request finished
 	bool volatile m_doTextSelectionForceTerminate;
 	CriticalSection m_csTextSelection;           ///< guards the fields below (shared with worker thread)
 	HWND m_textSelectionRequestHwnd;             ///< HWND last asked of the worker (throttle bookkeeping)
