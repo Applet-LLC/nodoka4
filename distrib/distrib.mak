@@ -301,17 +301,24 @@ SIGN_VERIFY	=											\
 		..\Win32\cts4nodoka\cts4nodoka.dll				\
 		..\Win32\sts4nodoka\sts4nodoka.dll				\
 		..\x64\sts4nodoka\sts4nodoka64.dll				\
-		..\Win32\Release\d\nodokad.sys					\
-		..\Win32\Release\d\nodokad.cat					\
-		..\x64\Release\d.x64\nodokad.sys				\
-		..\x64\Release\d.x64\nodokad.cat				\
-		..\x64\Release\d2.x64\nodokad2.sys				\
-		..\x64\Release\d2.x64\nodokad2.cat				\
-		..\ARM64\Release\d2.arm64\nodokad2.sys			\
-		..\ARM64\Release\d2.arm64\nodokad2.cat			\
 		..\Win32\Release\DriverManager.exe				\
 		..\x64\Release\DriverManager.exe	\
 		..\ARM64\Release\DriverManager_arm64.exe
+
+# Drivers are verified only when they are built here and EV-signed by d.sign
+# (same rule as TARGET_SYS in d.sign.mak); WHQL-signed drivers in ..\whql are skipped.
+!if !EXIST($(WHQL_DIR)\nodokadx86.sys)
+SIGN_VERIFY	= $(SIGN_VERIFY) ..\Win32\Release\d\nodokad.sys ..\Win32\Release\d\nodokad.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad.sys)
+SIGN_VERIFY	= $(SIGN_VERIFY) ..\x64\Release\d.x64\nodokad.sys ..\x64\Release\d.x64\nodokad.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad2.sys)
+SIGN_VERIFY	= $(SIGN_VERIFY) ..\x64\Release\d2.x64\nodokad2.sys ..\x64\Release\d2.x64\nodokad2.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+SIGN_VERIFY	= $(SIGN_VERIFY) ..\ARM64\Release\d2.arm64\nodokad2.sys ..\ARM64\Release\d2.arm64\nodokad2.cat
+!endif
 
 
 # rules		###############################################################

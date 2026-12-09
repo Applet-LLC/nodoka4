@@ -82,9 +82,9 @@ SIGREMOVER	= "C:\Users\applet\Documents\GitHub\nodoka\nodoka\tools\SigRemover.ex
 # dev/debugging) and get the real "Applet LLC" EV signature here, same as TARGET_BIN.
 all: remove_sig
 		@echo [d.sign] signing start
-		-$(SIGNTOOL) sign \v \a \n "Applet LLC" \tr http://timestamp.globalsign.com/tsa/r45standard \td sha256 \fd sha256 \ph $(TARGET_BIN)
+		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN)
 !if "$(TARGET_SYS)" != ""
-		-$(SIGNTOOL) sign \v \a \n "Applet LLC" \tr http://timestamp.globalsign.com/tsa/r45standard \td sha256 \fd sha256 \ph $(TARGET_SYS)
+		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_SYS)
 !else
 		@echo [d.sign] all drivers are WHQL-signed (..\whql): no driver signing
 !endif
