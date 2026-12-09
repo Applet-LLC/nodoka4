@@ -49,6 +49,7 @@ DISTRIB_BIN	=												\
 		..\ARM64\Release\setup_arm64.exe						\
 		..\ARM64\Release\nodoka_arm64.dll					\
 		..\ARM64\Release\nodoka_helper_arm64.exe				\
+		..\sirius_sdk\sirius_hook_for_nodoka_arm64.dll		\
 		..\Win32\Release\nshell.exe							\
 		..\x64\Release\nshell64.exe							\
 		..\Win32\Release\gamepad.dll						\
