@@ -387,7 +387,7 @@ static DWORD runDriverManager(const tstringi &i_arg)
 	// 分岐すると setup_arm64.exe が誤って DriverManager64.exe (x64版) を
 	// 探しに行ってしまう)。
 #if defined(_M_ARM64)
-	tstringi exe = installDir + _T("\\DriverManagerARM64.exe");
+	tstringi exe = installDir + _T("\\DriverManager_arm64.exe");
 #elif defined(_WIN64)
 	tstringi exe = installDir + _T("\\DriverManager64.exe");
 #else

@@ -88,7 +88,7 @@ const SetupFile::Data g_setupFiles[] =
 		// drivers
 		// DriverManager executables
 		DN(File, AMD64,  "DriverManager64.exe", ToDest, "DriverManager64.exe"),
-		DN(File, ARM64,  "DriverManagerARM64.exe", ToDest, "DriverManagerARM64.exe"),
+		DN(File, ARM64,  "DriverManager_arm64.exe", ToDest, "DriverManager_arm64.exe"),
 		DN(File, W2kx86, "DriverManager.exe",   ToDest, "DriverManager.exe"),
 
 		// nodokad driver package for DriverManager (relative to DriverManager.exe)

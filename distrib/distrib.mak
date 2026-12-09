@@ -56,7 +56,7 @@ DISTRIB_BIN	=												\
 		..\distrib\files\dotnet_starter.exe					\
 		..\Win32\Release\DriverManager.exe					\
 		..\x64\Release\DriverManager64.exe	\
-		..\ARM64\Release\DriverManagerARM64.exe
+		..\ARM64\Release\DriverManager_arm64.exe
 
 DISTRIB_SETTINGS =											\
 		..\dot.nodoka\104.nodoka							\
@@ -311,7 +311,7 @@ SIGN_VERIFY	=											\
 		..\ARM64\Release\d2.arm64\nodokad2.cat			\
 		..\Win32\Release\DriverManager.exe				\
 		..\x64\Release\DriverManager.exe	\
-		..\ARM64\Release\DriverManagerARM64.exe
+		..\ARM64\Release\DriverManager_arm64.exe
 
 
 # rules		###############################################################

@@ -37,7 +37,7 @@ TARGET_BIN	= ..\Win32\Release\nodoka.exe		\
 		..\x64\sts4nodoka\sts4nodoka64.dll	\
 		..\Win32\Release\DriverManager.exe	\
 		..\x64\Release\DriverManager.exe	\
-		..\ARM64\Release\DriverManagerARM64.exe	\
+		..\ARM64\Release\DriverManager_arm64.exe	\
 		..\tools\nexpress\Win32\Release\nexpress.exe
 
 # Driver files: sign directly, no SigRemover.
