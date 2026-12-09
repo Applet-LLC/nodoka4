@@ -46,7 +46,7 @@ TARGET_x64	= ..\x64\Debug\nodoka64.exe						\
 DISTRIB_BIN	=												\
 		..\Win32\Release\setup.exe							\
 		..\x64\Release\setup64.exe							\
-#		..\ARM64\Release\setup_arm64.exe						\
+		..\ARM64\Release\setup_arm64.exe						\
 		..\Win32\Release\nshell.exe							\
 		..\x64\Release\nshell64.exe							\
 		..\Win32\Release\gamepad.dll						\
@@ -55,8 +55,8 @@ DISTRIB_BIN	=												\
 		..\distrib\files\GuiEdit.exe						\
 		..\distrib\files\dotnet_starter.exe					\
 		..\Win32\Release\DriverManager.exe					\
-		..\x64\Release\DriverManager64.exe					
-#		..\ARM64\Release\DriverManagerARM64.exe
+		..\x64\Release\DriverManager64.exe	\
+		..\ARM64\Release\DriverManagerARM64.exe
 
 DISTRIB_SETTINGS =											\
 		..\dot.nodoka\104.nodoka							\
@@ -170,19 +170,66 @@ DISTRIB_TS4NODOKA =								\
 		..\x64\ats4nodoka\ats4nodoka64.dll		\
 		
 
+# WHQL-signed drivers: if ..\whql\<name>.sys exists, sys/inf/cat/pdb of that driver are all
+# taken from ..\whql\ (d.sign does not sign them either). Put all four files there; a missing
+# file makes the packaging fail on purpose. Otherwise the build output is used.
+WHQL_DIR	= ..\whql
+
+!if EXIST($(WHQL_DIR)\nodokadx86.sys)
+DRV_X86		= $(WHQL_DIR)\nodokadx86
+!else
+DRV_X86		= ..\Win32\Release\d\nodokadx86
+!endif
+!if EXIST($(WHQL_DIR)\nodokad.sys)
+DRV_X64		= $(WHQL_DIR)\nodokad
+!else
+DRV_X64		= ..\x64\Release\d.x64\nodokad
+!endif
+!if EXIST($(WHQL_DIR)\nodokad2.sys)
+DRV_D2X64	= $(WHQL_DIR)\nodokad2
+!else
+DRV_D2X64	= ..\x64\Release\d2.x64\nodokad2
+!endif
+!if EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+DRV_D2ARM64	= $(WHQL_DIR)\nodokad2arm64
+!else
+DRV_D2ARM64	= ..\ARM64\Release\d2.arm64\nodokad2arm64
+!endif
+
+!if EXIST($(WHQL_DIR)\nodokadx86.sys)
+PDB_X86		= $(WHQL_DIR)\nodokadx86.pdb
+!else
+PDB_X86		= ..\Win32\Release\nodokadx86.pdb
+!endif
+!if EXIST($(WHQL_DIR)\nodokad.sys)
+PDB_X64		= $(WHQL_DIR)\nodokad.pdb
+!else
+PDB_X64		= ..\x64\Release\nodokad.pdb
+!endif
+!if EXIST($(WHQL_DIR)\nodokad2.sys)
+PDB_D2X64	= $(WHQL_DIR)\nodokad2.pdb
+!else
+PDB_D2X64	= ..\x64\Release\nodokad2.pdb
+!endif
+!if EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+PDB_D2ARM64	= $(WHQL_DIR)\nodokad2arm64.pdb
+!else
+PDB_D2ARM64	= ..\ARM64\Release\nodokad2arm64.pdb
+!endif
+
 DISTRIB_DRIVER	=								\
-		..\Win32\Release\d\nodokadx86.sys		\
-		..\Win32\Release\d\nodokadx86.inf		\
-		..\Win32\Release\d\nodokadx86.cat		\
-		..\x64\Release\d.x64\nodokad.sys		\
-		..\x64\Release\d.x64\nodokad.inf		\
-		..\x64\Release\d.x64\nodokad.cat		\
-		..\x64\Release\d2.x64\nodokad2.sys		\
-		..\x64\Release\d2.x64\nodokad2.inf		\
-		..\x64\Release\d2.x64\nodokad2.cat
-#		..\ARM64\Release\d2.arm64\nodokad2arm64.sys	\
-#		..\ARM64\Release\d2.arm64\nodokad2arm64.inf	\
-#		..\ARM64\Release\d2.arm64\nodokad2arm64.cat
+		$(DRV_X86).sys							\
+		$(DRV_X86).inf							\
+		$(DRV_X86).cat							\
+		$(DRV_X64).sys							\
+		$(DRV_X64).inf							\
+		$(DRV_X64).cat							\
+		$(DRV_D2X64).sys						\
+		$(DRV_D2X64).inf						\
+		$(DRV_D2X64).cat						\
+		$(DRV_D2ARM64).sys						\
+		$(DRV_D2ARM64).inf						\
+		$(DRV_D2ARM64).cat
 
 DISTRIB_PDB		=								\
 		..\Win32\Release\nodoka.dll.pdb			\
@@ -190,10 +237,10 @@ DISTRIB_PDB		=								\
 		..\x64\Release\nodoka64.dll.pdb			\
 		..\x64\Release\nodoka64.exe.pdb			\
 		..\Win32\Release\nodoka_helper.exe.pdb	\
-		..\Win32\Release\nodokadx86.pdb			\
-		..\x64\Release\nodokad.pdb				\
-		..\x64\Release\nodokad2.pdb				
-#		..\ARM64\Release\nodokad2arm64.pdb
+		$(PDB_X86)								\
+		$(PDB_X64)								\
+		$(PDB_D2X64)							\
+		$(PDB_D2ARM64)
 
 DISTRIB		=									\
 		$(TARGET_x86)							\
@@ -239,7 +286,7 @@ SIGN_VERIFY	=											\
 		..\x64\Sample\nodoka64_limit.exe				\
 		..\Win32\Release\setup.exe						\
 		..\x64\Release\setup64.exe						\
-#		..\ARM64\Release\setup_arm64.exe				\
+		..\ARM64\Release\setup_arm64.exe				\
 		..\Win32\Release\nshell.exe						\
 		..\x64\Release\nshell64.exe						\
 		..\Win32\Release\gamepad.dll					\
@@ -260,11 +307,11 @@ SIGN_VERIFY	=											\
 		..\x64\Release\d.x64\nodokad.cat				\
 		..\x64\Release\d2.x64\nodokad2.sys				\
 		..\x64\Release\d2.x64\nodokad2.cat				\
-#		..\ARM64\Release\d2.arm64\nodokad2.sys			\
-#		..\ARM64\Release\d2.arm64\nodokad2.cat			\
+		..\ARM64\Release\d2.arm64\nodokad2.sys			\
+		..\ARM64\Release\d2.arm64\nodokad2.cat			\
 		..\Win32\Release\DriverManager.exe				\
-		..\x64\Release\DriverManager.exe				
-#		..\ARM64\Release\DriverManagerARM64.exe
+		..\x64\Release\DriverManager.exe	\
+		..\ARM64\Release\DriverManagerARM64.exe
 
 
 # rules		###############################################################
@@ -272,15 +319,23 @@ SIGN_VERIFY	=											\
 all:
 		-@echo "we need cygwin tool"
 		-$(SIGNTOOL) verify /pa /v $(SIGN_VERIFY)
+!if !EXIST($(WHQL_DIR)\nodokadx86.sys)
 		-cp -f ..\Win32\Release\d\nodokad.sys ..\Win32\Release\d\nodokadx86.sys
 		-cp -f ..\Win32\Release\d\nodokad.inf ..\Win32\Release\d\nodokadx86.inf
 		-cp -f ..\Win32\Release\d\nodokad.cat ..\Win32\Release\d\nodokadx86.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokadx86.sys)
 		-cp -f ..\Win32\Release\nodokad.pdb ..\Win32\Release\nodokadx86.pdb
+!endif
 		-cp -f ..\x64\Release\DriverManager.exe ..\x64\Release\DriverManager64.exe
-#		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.sys ..\ARM64\Release\d2.arm64\nodokad2arm64.sys
-#		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.inf ..\ARM64\Release\d2.arm64\nodokad2arm64.inf
-#		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.cat ..\ARM64\Release\d2.arm64\nodokad2arm64.cat
-#		-cp -f ..\ARM64\Release\nodokad2.pdb ..\ARM64\Release\nodokad2arm64.pdb
+!if !EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.sys ..\ARM64\Release\d2.arm64\nodokad2arm64.sys
+		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.inf ..\ARM64\Release\d2.arm64\nodokad2arm64.inf
+		-cp -f ..\ARM64\Release\d2.arm64\nodokad2.cat ..\ARM64\Release\d2.arm64\nodokad2arm64.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+		-cp -f ..\ARM64\Release\nodokad2.pdb ..\ARM64\Release\nodokad2arm64.pdb
+!endif
 		-rm -f nodoka-$(VERSION) 
 		-ln -s . nodoka-$(VERSION)
 #		-bash -c "tar cvjf nodoka-$(VERSION)-src.tar.bz2 `$(GETCVSFILES) | sed 's/^./nodoka-$(VERSION)/'`"

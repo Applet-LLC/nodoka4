@@ -41,15 +41,31 @@ TARGET_BIN	= ..\Win32\Release\nodoka.exe		\
 		..\tools\nexpress\Win32\Release\nexpress.exe
 
 # Driver files: sign directly, no SigRemover.
-# (inf2cat runs in d/d.x64 WDK build; .cat already has correct hashes)
-TARGET_SYS	= ..\Win32\Release\d\nodokad.sys	\
-		..\Win32\Release\d\nodokad.cat		\
-		..\x64\Release\d.x64\nodokad.sys	\
-		..\x64\Release\d.x64\nodokad.cat	\
-		..\x64\Release\d2.x64\nodokad2.sys	\
-		..\x64\Release\d2.x64\nodokad2.cat	\
-		..\ARM64\Release\d2.arm64\nodokad2.sys	\
-		..\ARM64\Release\d2.arm64\nodokad2.cat
+# (inf2cat runs in d\d.x64 WDK build; .cat already has correct hashes)
+#
+# WHQL-signed drivers: put sys\inf\cat\pdb of a WHQL-signed driver in ..\whql\ (flat,
+# under the shipped names below). When ..\whql\<name>.sys exists, distrib.mak takes that
+# driver from there and it is NOT signed here (it already carries the Microsoft signature).
+# Drivers without a WHQL copy are built normally and EV-signed here.
+#   nodokadx86    : Win32 nodokad   (Win32\Release\d)
+#   nodokad       : x64   nodokad   (x64\Release\d.x64)
+#   nodokad2      : x64   nodokad2  (x64\Release\d2.x64)
+#   nodokad2arm64 : ARM64 nodokad2  (ARM64\Release\d2.arm64)
+WHQL_DIR	= ..\whql
+
+TARGET_SYS	=
+!if !EXIST($(WHQL_DIR)\nodokadx86.sys)
+TARGET_SYS	= $(TARGET_SYS) ..\Win32\Release\d\nodokad.sys ..\Win32\Release\d\nodokad.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad.sys)
+TARGET_SYS	= $(TARGET_SYS) ..\x64\Release\d.x64\nodokad.sys ..\x64\Release\d.x64\nodokad.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad2.sys)
+TARGET_SYS	= $(TARGET_SYS) ..\x64\Release\d2.x64\nodokad2.sys ..\x64\Release\d2.x64\nodokad2.cat
+!endif
+!if !EXIST($(WHQL_DIR)\nodokad2arm64.sys)
+TARGET_SYS	= $(TARGET_SYS) ..\ARM64\Release\d2.arm64\nodokad2.sys ..\ARM64\Release\d2.arm64\nodokad2.cat
+!endif
 
 
 
@@ -66,8 +82,12 @@ SIGREMOVER	= "C:\Users\applet\Documents\GitHub\nodoka\nodoka\tools\SigRemover.ex
 # dev/debugging) and get the real "Applet LLC" EV signature here, same as TARGET_BIN.
 all: remove_sig
 		@echo [d.sign] signing start
-		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN)
-#		-$(SIGNTOOL) sign /v /a /n "Applet LLC" /tr http://timestamp.globalsign.com/tsa/r45standard /td sha256 /fd sha256 /ph $(TARGET_BIN) $(TARGET_SYS)
+		-$(SIGNTOOL) sign \v \a \n "Applet LLC" \tr http://timestamp.globalsign.com/tsa/r45standard \td sha256 \fd sha256 \ph $(TARGET_BIN)
+!if "$(TARGET_SYS)" != ""
+		-$(SIGNTOOL) sign \v \a \n "Applet LLC" \tr http://timestamp.globalsign.com/tsa/r45standard \td sha256 \fd sha256 \ph $(TARGET_SYS)
+!else
+		@echo [d.sign] all drivers are WHQL-signed (..\whql): no driver signing
+!endif
 		@echo [d.sign] signing done
 
 # Remove existing signatures from user-mode binaries.
