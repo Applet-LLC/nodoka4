@@ -267,8 +267,44 @@ tstringi getModuleDirectory()
 		return path;
 }
 
-// get start menu name
+// get the start menu "Applet" folder (the programs folder + \Applet)
+static tstringi getStartMenuAppletDir()
+{
+	_TCHAR buf[GANA_MAX_PATH];
+	if (SUCCEEDED(SHGetSpecialFolderPathW(NULL, buf,
+										  CSIDL_COMMON_PROGRAMS, FALSE)))
+		return tstringi(buf) + _T("\\Applet");
+	return _T("");
+}
+
+// get start menu name (under the "Applet" folder)
 tstringi getStartMenuName(const tstringi &i_shortcutName)
+{
+	tstringi dir = getStartMenuAppletDir();
+	if (dir.empty())
+		return _T("");
+	return dir + _T("\\") + i_shortcutName + _T(".lnk");
+}
+
+// create the start menu "Applet" folder if it does not exist yet
+void createStartMenuAppletDir()
+{
+	tstringi dir = getStartMenuAppletDir();
+	if (!dir.empty())
+		CreateDirectory(dir.c_str(), NULL);
+}
+
+// remove the start menu "Applet" folder if it is empty (fails harmlessly otherwise)
+void removeStartMenuAppletDirIfEmpty()
+{
+	tstringi dir = getStartMenuAppletDir();
+	if (!dir.empty())
+		RemoveDirectory(dir.c_str());
+}
+
+// get the old start menu name (directly under the programs folder; used up to the
+// previous versions). Used to delete the old shortcuts.
+tstringi getLegacyStartMenuName(const tstringi &i_shortcutName)
 {
 #if 1
 	_TCHAR buf[GANA_MAX_PATH];

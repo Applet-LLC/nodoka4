@@ -158,6 +158,13 @@ tstringi getModuleDirectory();
 // get start menu name
 tstringi getStartMenuName(const tstringi &i_shortcutName);
 
+// get the old start menu name (directly under the programs folder, before the Applet folder was introduced)
+tstringi getLegacyStartMenuName(const tstringi &i_shortcutName);
+
+// create / remove-if-empty the start menu "Applet" folder
+void createStartMenuAppletDir();
+void removeStartMenuAppletDirIfEmpty();
+
 // get start up name
 tstringi getStartUpName(const tstringi &i_shortcutName);
 

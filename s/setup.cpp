@@ -532,6 +532,19 @@ bool ExitNodoka(void)
 // dialogue
 
 // dialog box
+// スタートメニューのショートカット (Applet フォルダ配下と、旧仕様の直下) をすべて削除する。
+// Applet フォルダが空になれば、それも削除する。
+static void deleteStartMenuShortcuts()
+{
+	const int ids[] = { IDS_shortcutName, IDS_shortcutNameGUI };
+	for (int i = 0; i < 2; ++i)
+	{
+		DeleteFile(getStartMenuName(g_resource->loadString(ids[i])).c_str());
+		DeleteFile(getLegacyStartMenuName(g_resource->loadString(ids[i])).c_str());
+	}
+	removeStartMenuAppletDirIfEmpty();
+}
+
 class DlgMain
 {
 	HWND m_hwnd;
@@ -610,7 +623,7 @@ private:
 		{
 			disableWow64FsRedir(&oldValue);
 
-			DeleteFile(getStartMenuName(g_resource->loadString(IDS_shortcutName)).c_str());
+			deleteStartMenuShortcuts();
 			DeleteFile(getStartUpName(g_resource->loadString(IDS_shortcutName)).c_str());
 			DeleteFile(getStartUpName(g_resource->loadString(IDS_shortcutName2)).c_str());
 			DeleteFile(getDeskTopName(g_resource->loadString(IDS_shortcutName)).c_str());
@@ -665,7 +678,7 @@ private:
 					// ショートカットの削除、アンインストール情報の削除。拡張子は残っているがあるが、そのまま
 					disableWow64FsRedir(&oldValue);
 
-					DeleteFile(getStartMenuName(g_resource->loadString(IDS_shortcutName)).c_str());
+					deleteStartMenuShortcuts();
 					DeleteFile(getStartUpName(g_resource->loadString(IDS_shortcutName)).c_str());
 					DeleteFile(getStartUpName(g_resource->loadString(IDS_shortcutName2)).c_str());
 					DeleteFile(getDeskTopName(g_resource->loadString(IDS_shortcutName)).c_str());
@@ -756,6 +769,12 @@ private:
 
 		if (m_doRegisterToStartMenu)
 		{
+			// 旧仕様ではスタートメニュー直下に登録していた。新仕様の Applet フォルダ配下へ
+			// 移すため、古い登録を削除する (ショートカット上書きが許されている場合のみここに来る)。
+			DeleteFile(getLegacyStartMenuName(loadString(IDS_shortcutName)).c_str());
+			DeleteFile(getLegacyStartMenuName(loadString(IDS_shortcutNameGUI)).c_str());
+			createStartMenuAppletDir();
+
 			tstringi shortcut = getStartMenuName(loadString(IDS_shortcutName));
 			if (!shortcut.empty())
 				createLink(ExeName.c_str(), shortcut.c_str(), g_resource->loadString(IDS_shortcutName), g_destDir.c_str(), argMK);
@@ -1324,7 +1343,7 @@ int uninstall()
 	PVOID oldValue;
 	disableWow64FsRedir(&oldValue);
 
-	BOOL bFlag = DeleteFile(getStartMenuName(g_resource->loadString(IDS_shortcutName)).c_str());
+	deleteStartMenuShortcuts();
 
 #if 0
 	if(!bFlag)
