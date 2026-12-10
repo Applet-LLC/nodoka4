@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    nodokad2.sys の WHQL 申請のための CodeQL 解析と DVL（Driver Verification Log）作成を、x64 / ARM64 の 2 本について
+    同じ手順で実行する開発用ツール。配布はしない（インストーラには入れない）。かさねの kasane-whql を元にしている。
+    使い方は、引数なしで実行すると表示する。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NodokaWhql</RootNamespace>
+    <AssemblyName>nodoka-whql</AssemblyName>
+    <Company>Applet LLC</Company>
+    <Platforms>AnyCPU;x64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="nodoka-whql.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

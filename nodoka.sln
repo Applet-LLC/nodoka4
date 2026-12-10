@@ -104,6 +104,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "nshell", "nshell\nshell.vcx
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "nshell.x64", "nshell.x64\nshell.x64.vcxproj", "{4F6A0B3E-7D28-5C94-B162-E9F3A5D7C804}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "nodoka-whql", "nodoka-whql\nodoka-whql.csproj", "{92DA40E8-5081-484B-BA3C-490AF383A23C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		ats4nodoka_debug|ARM64 = ats4nodoka_debug|ARM64
@@ -1856,6 +1858,33 @@ Global
 		{4F6A0B3E-7D28-5C94-B162-E9F3A5D7C804}.sts4nodoka|Win32.Build.0 = Release|x64
 		{4F6A0B3E-7D28-5C94-B162-E9F3A5D7C804}.sts4nodoka|x64.ActiveCfg = Release|x64
 		{4F6A0B3E-7D28-5C94-B162-E9F3A5D7C804}.sts4nodoka|x64.Build.0 = Release|x64
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka_debug|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka_debug|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka_debug|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.ats4nodoka|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.cts4nodoka|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.cts4nodoka|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.cts4nodoka|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Debug|Win32.ActiveCfg = Debug|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Release|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Release|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Release|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.s|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.s|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.s|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Sample|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Sample|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Sample|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Setup|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Setup|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.Setup|x64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.sts4nodoka|ARM64.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.sts4nodoka|Win32.ActiveCfg = Release|Any CPU
+		{92DA40E8-5081-484B-BA3C-490AF383A23C}.sts4nodoka|x64.ActiveCfg = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

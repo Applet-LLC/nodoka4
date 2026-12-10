@@ -92,3 +92,7 @@ nodoka/authkey_secret.h
 
 # WHQL-signed driver binaries (sys/inf/cat/pdb), used by distrib.mak / d.sign.mak
 whql/
+
+# nodoka-whql (dev tool) build output
+nodoka-whql/bin/
+nodoka-whql/obj/
