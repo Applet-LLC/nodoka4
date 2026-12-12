@@ -2502,6 +2502,14 @@ void Engine::keyboardHandler()
 				continue; // 外側のwhile loop
 			}
 			// rr == 0: PENDING。シグナル等を処理する (rewait へフォールスルー)。
+			// The read is now outstanding until m_readEvent completes it. Mark
+			// that at once: the wait below can also return for a timer or for
+			// re-injected keys, and a later iteration must not issue a second
+			// read on the same OVERLAPPED and output buffer. The driver queues
+			// both, and when they complete separately the second batch
+			// overwrites the first, losing its events (issue #32: a key-up was
+			// lost after a Combo replay and the key stayed down on Win32).
+			bbi = false;
 		}
 	rewait:
 		dwWaitTime = 5;
