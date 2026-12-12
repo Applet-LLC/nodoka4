@@ -775,6 +775,19 @@ void Engine::generateKeyEvent(Key *i_key, bool i_doPress, bool i_isByAssign)
 
 	if (!isEvent)
 	{
+		// An Alt/Win key that generateActionEvents() re-pressed to follow the
+		// user's physical state is now being released (typically because the
+		// user released it physically). If nothing was sent in between, Win32
+		// would see a lone "Alt U-Alt" / "Windows U-Windows" and open the menu
+		// bar / Start menu, so tap a dummy modifier first. A plain physical
+		// tap of Alt/Win (not re-pressed by us) is left as is.
+		if (!i_doPress && i_key == m_repressedModifierKey)
+		{
+			m_repressedModifierKey = NULL;
+			if (i_key->m_isPressedOnWin32 && i_key == m_lastGeneratedKey)
+				generateDummyModifierTap();
+		}
+
 		if (i_doPress && !i_key->m_isPressedOnWin32)
 			++m_currentKeyPressCountOnWin32;
 		else if (!i_doPress)
@@ -818,6 +831,36 @@ void Engine::generateKeyEvent(Key *i_key, bool i_doPress, bool i_isByAssign)
 	mkey.m_modifier.on(Modifier::Type_Up, !i_doPress);
 	mkey.m_modifier.on(Modifier::Type_Down, i_doPress);
 	outputToLog(i_key, mkey, 1);
+}
+
+// tap Shift (or Ctrl if there is no Shift key) so that a following Alt/Win
+// release is not seen by Win32 as a lone Alt/Win tap
+void Engine::generateDummyModifierTap()
+{
+	Keyboard::Mods *mods =
+		&m_setting->m_keyboard.getModifiers(Modifier::Type_Shift);
+	if (mods->size() == 0)
+		mods = &m_setting->m_keyboard.getModifiers(Modifier::Type_Control);
+	if (0 < mods->size())
+	{
+		generateKeyEvent(mods->front(), true, false);
+		generateKeyEvent(mods->front(), false, false);
+	}
+}
+
+// is i_key one of the keyboard's Alt or Windows keys ?
+bool Engine::isAltOrWindowsKey(const Key *i_key)
+{
+	static const Modifier::Type types[] = {Modifier::Type_Alt,
+										   Modifier::Type_Windows};
+	for (size_t t = 0; t < NUMBER_OF(types); ++t)
+	{
+		Keyboard::Mods &mods = m_setting->m_keyboard.getModifiers(types[t]);
+		for (Keyboard::Mods::iterator i = mods.begin(); i != mods.end(); ++i)
+			if (*i == i_key)
+				return true;
+	}
+	return false;
 }
 
 // genete event
@@ -889,16 +932,7 @@ void Engine::generateModifierEvents(const Modifier &i_mod)
 				for (Keyboard::Mods::iterator j = mods.begin(); j != mods.end(); ++j)
 					if ((*j) == m_lastGeneratedKey)
 					{
-						Keyboard::Mods *mods =
-							&m_setting->m_keyboard.getModifiers(Modifier::Type_Shift);
-						if (mods->size() == 0)
-							mods = &m_setting->m_keyboard.getModifiers(
-								Modifier::Type_Control);
-						if (0 < mods->size())
-						{
-							generateKeyEvent(mods->front(), true, false);
-							generateKeyEvent(mods->front(), false, false);
-						}
+						generateDummyModifierTap();
 						break;
 					}
 			}
@@ -943,16 +977,31 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 		{
 			generateKeyEvent(mkey.m_key, false, true);
 
-			// release the modifiers this action pressed (e.g. Shift of S-_1)
-			// right after the key's break, instead of leaving them pressed on
-			// Win32 until the next key or the idle flush. Modifiers the user is
-			// physically holding (incl. "mod shift += X" keys) are kept.
+			// Right after the key's break, bring the BASIC modifiers on Win32
+			// back to the user's physical state, as far as this action changed
+			// them:
+			// - release the modifiers this action pressed (e.g. Shift of S-_1)
+			//   instead of leaving them pressed until the next key or the idle
+			//   flush; modifiers the user is physically holding (incl.
+			//   "mod shift += X" keys) are kept.
+			// - re-press the modifiers this action released (e.g. Shift of _1
+			//   pressed while holding Shift) that the user is still physically
+			//   holding, so that e.g. Shift+click works before the next key.
 			if (i_releaseAddedModifiers)
 			{
-				Modifier added;
-				added.dontcare();
-				if (addBasicModifiersAddedByKey(mkey, &added))
-					generateModifierEvents(added);
+				Modifier sync;
+				sync.dontcare();
+				bool doesRelease = addBasicModifiersAddedByKey(mkey, &sync);
+				bool doesRepress = addBasicModifiersRemovedByKey(mkey, &sync);
+				if (doesRelease || doesRepress)
+				{
+					generateModifierEvents(sync);
+					// remember a re-pressed Alt/Win, so that its later release
+					// is not seen as a lone Alt/Win tap (see generateKeyEvent())
+					if (doesRepress && m_lastGeneratedKey &&
+						isAltOrWindowsKey(m_lastGeneratedKey))
+						m_repressedModifierKey = m_lastGeneratedKey;
+				}
 			}
 		}
 
@@ -1074,6 +1123,26 @@ bool Engine::addBasicModifiersAddedByKey(const ModifiedKey &i_mkey, Modifier *io
 			!isPressed(type))
 		{
 			io_mod->release(type); // care()+off() -> "must release" branch in generateModifierEvents
+			added = true;
+		}
+	}
+	return added;
+}
+
+// add to io_mod, as "must press", each BASIC modifier (Shift/Ctrl/Alt/Win)
+// that i_mkey explicitly releases (off, not dontcare) and that the user is
+// physically holding. Returns true if any was added.
+bool Engine::addBasicModifiersRemovedByKey(const ModifiedKey &i_mkey, Modifier *io_mod)
+{
+	bool added = false;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if (!i_mkey.m_modifier.isPressed(type) &&
+			!i_mkey.m_modifier.isDontcare(type) &&
+			isPressed(type))
+		{
+			io_mod->press(type); // care()+on() -> "must press" branch in generateModifierEvents
 			added = true;
 		}
 	}
@@ -4405,6 +4474,7 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_currentKeyPressCount(0),
 	  m_currentKeyPressCountOnWin32(0),
 	  m_lastGeneratedKey(NULL),
+	  m_repressedModifierKey(NULL),
 	  m_oneShotRepeatableRepeatCount(0),
 	  m_isPrefix(false),
 	  m_currentKeymap(NULL),
@@ -5276,6 +5346,7 @@ bool Engine::setSetting(Setting *i_setting)
 		if (m_lastGeneratedKey)
 			m_lastGeneratedKey =
 				i_setting->m_keyboard.searchKey(*m_lastGeneratedKey);
+		m_repressedModifierKey = NULL; // points into the old keyboard
 		for (size_t i = 0; i < NUMBER_OF(m_lastPressedKey); ++i)
 			if (m_lastPressedKey[i])
 				m_lastPressedKey[i] =

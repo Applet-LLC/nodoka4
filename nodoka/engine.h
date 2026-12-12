@@ -367,6 +367,11 @@ private:
 	int volatile m_currentKeyPressCountOnWin32;  /** how many keys are pressed
 																					on win32 ? */
 	Key *m_lastGeneratedKey;					 /// last generated key
+	Key *m_repressedModifierKey;				 /** modifier key last re-pressed
+													 on Win32 to follow the user's
+													 physical state after an action
+													 released it (see
+													 generateActionEvents()) */
 	Key *m_lastPressedKey[2];					 /// last pressed key
 	DWORD m_physModFirstPressedTime[8];			 /// for syncModifiersFromGetAsyncKeyState grace period
 	bool  m_physModWasPressed[8];				 /// previous m_isPressed state per physical modifier
@@ -545,6 +550,13 @@ private:
 	/// i_mkey explicitly presses and the user is not physically holding;
 	/// returns true if any was added
 	bool addBasicModifiersAddedByKey(const ModifiedKey &i_mkey, Modifier *io_mod);
+	/// add to io_mod (as "must press") the BASIC modifiers i_mkey explicitly
+	/// releases and the user is physically holding; returns true if any
+	bool addBasicModifiersRemovedByKey(const ModifiedKey &i_mkey, Modifier *io_mod);
+	/// tap Shift (or Ctrl) so a following Alt/Win release is not a lone tap
+	void generateDummyModifierTap();
+	/// is i_key one of the keyboard's Alt or Windows keys ?
+	bool isAltOrWindowsKey(const Key *i_key);
 	/// which BASIC modifiers (Shift/Ctrl/Alt/Win) i_keySeq's actions press and
 	/// the user is not physically holding; used to scope an immediate, targeted
 	/// release right after firing a KeySeq via Part_all, without touching
