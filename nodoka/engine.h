@@ -533,15 +533,23 @@ private:
 	/// generate keyboard event
 	void generateKeyEvent(Key *i_key, bool i_doPress, bool i_isByAssign);
 	///
+	/// i_releaseAddedModifiers: on release, also release the BASIC modifiers
+	/// the action itself pressed (only for the last action of a KeySeq)
 	void generateActionEvents(const Current &i_c, const Action *i_a,
-							  bool i_doPress);
-	///
+							  bool i_doPress, bool i_releaseAddedModifiers = false);
+	/// i_releaseAddedModifiers: release the modifiers the last action pressed
+	/// when that action is released (Part_up / Part_all)
 	void generateKeySeqEvents(const Current &i_c, const KeySeq *i_keySeq,
-							  Part i_part);
-	/// which BASIC modifiers (Shift/Ctrl/Alt/Win) i_keySeq's actions press;
-	/// used to scope an immediate, targeted release right after firing a
-	/// KeySeq via Part_all, without touching modifiers it didn't request
-	Modifier getBasicModifiersPressedByKeySeq(const KeySeq *i_keySeq) const;
+							  Part i_part, bool i_releaseAddedModifiers = true);
+	/// add to io_mod (as "must release") the BASIC modifiers (Shift/Ctrl/Alt/Win)
+	/// i_mkey explicitly presses and the user is not physically holding;
+	/// returns true if any was added
+	bool addBasicModifiersAddedByKey(const ModifiedKey &i_mkey, Modifier *io_mod);
+	/// which BASIC modifiers (Shift/Ctrl/Alt/Win) i_keySeq's actions press and
+	/// the user is not physically holding; used to scope an immediate, targeted
+	/// release right after firing a KeySeq via Part_all, without touching
+	/// modifiers it didn't request
+	Modifier getBasicModifiersPressedByKeySeq(const KeySeq *i_keySeq);
 	///
 	void generateKeyboardEvents(const Current &i_c);
 	///

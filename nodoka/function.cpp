@@ -947,8 +947,10 @@ void Engine::funcRepeat(FunctionParam *i_param, const KeySeq *i_keySeq,
 	if (i_param->m_isPressed)
 	{
 		int end = MIN(m_variable, i_max);
+		// keep modifiers across repetitions (e.g. &Repeat((A-Tab)) must
+		// hold Alt); they are released with the final Part_up
 		for (int i = 0; i < end - 1; ++i)
-			generateKeySeqEvents(i_param->m_c, i_keySeq, Part_all);
+			generateKeySeqEvents(i_param->m_c, i_keySeq, Part_all, false);
 		if (0 < end)
 			generateKeySeqEvents(i_param->m_c, i_keySeq, Part_down);
 	}

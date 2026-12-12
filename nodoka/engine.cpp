@@ -919,7 +919,7 @@ void Engine::generateModifierEvents(const Modifier &i_mod)
 
 // generate keyboard events for action
 void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
-								  bool i_doPress)
+								  bool i_doPress, bool i_releaseAddedModifiers)
 {
 	switch (i_a->getType())
 	{
@@ -940,7 +940,21 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 		if (!i_doPress &&
 			(mkey.m_modifier.isOn(Modifier::Type_Up) ||
 			 mkey.m_modifier.isDontcare(Modifier::Type_Up)))
+		{
 			generateKeyEvent(mkey.m_key, false, true);
+
+			// release the modifiers this action pressed (e.g. Shift of S-_1)
+			// right after the key's break, instead of leaving them pressed on
+			// Win32 until the next key or the idle flush. Modifiers the user is
+			// physically holding (incl. "mod shift += X" keys) are kept.
+			if (i_releaseAddedModifiers)
+			{
+				Modifier added;
+				added.dontcare();
+				if (addBasicModifiersAddedByKey(mkey, &added))
+					generateModifierEvents(added);
+			}
+		}
 
 		// press
 		else if (i_doPress &&
@@ -959,8 +973,11 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 	case Action::Type_keySeq:
 	{
 		const ActionKeySeq *aks = reinterpret_cast<const ActionKeySeq *>(i_a);
+		// pass the flag down: only the outer KeySeq's last release releases
+		// the modifiers pressed by the inner KeySeq's last action
 		generateKeySeqEvents(i_c, aks->m_keySeq,
-							 i_doPress ? Part_down : Part_up);
+							 i_doPress ? Part_down : Part_up,
+							 i_releaseAddedModifiers);
 		break;
 	}
 
@@ -1019,9 +1036,10 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 // non-final action pressing a modifier is just as capable of leaking it.
 // Used to scope an immediate, targeted release right after firing i_keySeq
 // via Part_all, without touching any BASIC modifier i_keySeq didn't itself
-// request (so a modifier the user is separately, physically holding down
-// for some other reason is left alone).
-Modifier Engine::getBasicModifiersPressedByKeySeq(const KeySeq *i_keySeq) const
+// request. A modifier the user is physically holding down (directly or via a
+// "mod xxx += key" assignment) is left alone too, so firing e.g. a Combo
+// that outputs S-X while the user holds Shift does not break the user's Shift.
+Modifier Engine::getBasicModifiersPressedByKeySeq(const KeySeq *i_keySeq)
 {
 	Modifier pressed;
 	pressed.dontcare(); // start with "care about nothing" -- scoped release only
@@ -1036,29 +1054,46 @@ Modifier Engine::getBasicModifiersPressedByKeySeq(const KeySeq *i_keySeq) const
 		if (a->getType() != Action::Type_key)
 			continue;
 
-		const ModifiedKey &mkey =
-			reinterpret_cast<const ActionKey *>(a)->m_modifiedKey;
-
-		for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
-		{
-			Modifier::Type type = static_cast<Modifier::Type>(t);
-			if (mkey.m_modifier.isPressed(type) && !mkey.m_modifier.isDontcare(type))
-				pressed.release(type); // care()+off() -> "must release" branch in generateModifierEvents
-		}
+		addBasicModifiersAddedByKey(
+			reinterpret_cast<const ActionKey *>(a)->m_modifiedKey, &pressed);
 	}
 	return pressed;
 }
 
+// add to io_mod, as "must release", each BASIC modifier (Shift/Ctrl/Alt/Win)
+// that i_mkey explicitly presses (on, not dontcare) and that the user is not
+// physically holding. Returns true if any was added.
+bool Engine::addBasicModifiersAddedByKey(const ModifiedKey &i_mkey, Modifier *io_mod)
+{
+	bool added = false;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if (i_mkey.m_modifier.isPressed(type) &&
+			!i_mkey.m_modifier.isDontcare(type) &&
+			!isPressed(type))
+		{
+			io_mod->release(type); // care()+off() -> "must release" branch in generateModifierEvents
+			added = true;
+		}
+	}
+	return added;
+}
+
 // generate keyboard events for keySeq
+// Only the release of the LAST action releases the modifiers it pressed:
+// releasing them after a non-final action would break sequences such as
+// "A-Tab A-Tab", where Alt must stay down across both Tabs.
 void Engine::generateKeySeqEvents(const Current &i_c, const KeySeq *i_keySeq,
-								  Part i_part)
+								  Part i_part, bool i_releaseAddedModifiers)
 {
 	const KeySeq::Actions &actions = i_keySeq->getActions();
 	if (actions.empty())
 		return;
 	if (i_part == Part_up)
 	{
-		generateActionEvents(i_c, actions[actions.size() - 1], false);
+		generateActionEvents(i_c, actions[actions.size() - 1], false,
+							 i_releaseAddedModifiers);
 	}
 	else
 	{
@@ -1070,7 +1105,8 @@ void Engine::generateKeySeqEvents(const Current &i_c, const KeySeq *i_keySeq,
 		}
 		generateActionEvents(i_c, actions[i], true);
 		if (i_part == Part_all)
-			generateActionEvents(i_c, actions[i], false);
+			generateActionEvents(i_c, actions[i], false,
+								 i_releaseAddedModifiers);
 	}
 }
 
