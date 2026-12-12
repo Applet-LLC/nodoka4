@@ -2341,6 +2341,25 @@ void Engine::keyboardHandler()
 	while (!m_doForceTerminate)
 	{
 	start_loop:
+		// Events put back by reInjectKeys() (Combo/TapDance that did not fire) must
+		// be handled before any newer input. In driver mode they are otherwise taken
+		// only one per iteration via m_reInjectEvent, while driverReadKey() below
+		// runs first on every iteration, so a key-up the user made meanwhile could
+		// overtake the replayed key-down of the same key: the key-up was then dropped
+		// as already released and the key stayed down on Win32 (issue #32).
+		// reInjectKeys() puts them at the front of the queue, so look only there.
+		if (m_inputQueue != NULL && WaitForSingleObject(m_queueMutex, INFINITE) == WAIT_OBJECT_0)
+		{
+			if (!m_inputQueue->empty() && m_inputQueue->front().Reserved == 2)
+			{
+				kid = m_inputQueue->front();
+				m_inputQueue->pop_front();
+				ReleaseMutex(m_queueMutex);
+				goto quit_loop;
+			}
+			ReleaseMutex(m_queueMutex);
+		}
+
 		// for LL Hook, raw input Hook,  Mouse Hook
 		// m_setting が NULL でも LL/RawInput/Mouse hook のキューは処理する（NULLの場合は quit_loop でパススルーされる）
 		if ((m_keyboard_hook == 1) || (m_keyboard_hook == 2) || (m_mouse_hook == 1) || (m_setting && m_isEnabled && m_setting->m_CheckModifier) || (m_setting && m_isEnabled && m_setting->m_For6point))
