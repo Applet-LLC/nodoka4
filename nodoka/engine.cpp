@@ -2170,14 +2170,15 @@ unsigned int Engine::mouseDetour(WPARAM i_message, MSLLHOOKSTRUCT *i_mid)
 
 // Push a list of buffered KEYBOARD_INPUT_DATA events to the front of m_inputQueue
 // (in original order, so the first event in the vector is the first to be processed).
-void Engine::reInjectKeys(const std::vector<KEYBOARD_INPUT_DATA> &i_events)
+// Calling it again puts the new events ahead of the ones already queued.
+void Engine::reInjectKeys(const std::vector<KEYBOARD_INPUT_DATA> &i_events, USHORT i_tag)
 {
 	if (i_events.empty()) return;
 	WaitForSingleObject(m_queueMutex, INFINITE);
 	for (int i = (int)i_events.size() - 1; i >= 0; --i)
 	{
 		KEYBOARD_INPUT_DATA tagged = i_events[i];
-		tagged.Reserved = 2;  // mark as SM re-injected; detected at quit_loop
+		tagged.Reserved = i_tag;  // mark as SM re-injected; detected at quit_loop
 		m_inputQueue->push_front(tagged);
 	}
 	SetEvent(m_reInjectEvent);  // dedicated event; works in both LL-Hook and driver mode
@@ -2310,8 +2311,11 @@ void Engine::keyboardHandler()
 	CHECK_TRUE(SetEvent(m_threadEvent));
 	PeekMessage(&message, NULL, 0, 0, PM_NOREMOVE); // メッセージキューの生成
 
-	// combo/tapdance re-injection marker (set from kid.Reserved == 2 at quit_loop)
+	// combo/tapdance re-injection marker (set from kid.Reserved at quit_loop)
 	bool isSmReinjected = false;
+	// an original event re-injected only to keep input order (REINJECT_DEFERRED):
+	// handled like isSmReinjected, except that it may start a state machine
+	bool isSmDeferred = false;
 
 	// repeat用
 	bool volatile bRepeat = false;
@@ -2350,7 +2354,9 @@ void Engine::keyboardHandler()
 		// reInjectKeys() puts them at the front of the queue, so look only there.
 		if (m_inputQueue != NULL && WaitForSingleObject(m_queueMutex, INFINITE) == WAIT_OBJECT_0)
 		{
-			if (!m_inputQueue->empty() && m_inputQueue->front().Reserved == 2)
+			if (!m_inputQueue->empty() &&
+				(m_inputQueue->front().Reserved == REINJECT_REPLAY ||
+				 m_inputQueue->front().Reserved == REINJECT_DEFERRED))
 			{
 				kid = m_inputQueue->front();
 				m_inputQueue->pop_front();
@@ -2814,7 +2820,8 @@ void Engine::keyboardHandler()
 		// Detect the re-injection marker set by reInjectKeys.
 		// Do NOT clear Reserved yet — kbdaddid block below needs it to guard against
 		// re-injected events being misclassified as K0.
-		isSmReinjected = (kid.Reserved == 2);
+		isSmDeferred   = (kid.Reserved == REINJECT_DEFERRED);
+		isSmReinjected = (kid.Reserved == REINJECT_REPLAY) || isSmDeferred;
 
 		// kbdaddid: LL hookモード・nodokadモード両方で ExtraInformation に DeviceId が入る。
 		// kbdaddid の ClassService フックがkbdclassバッファへの書き込み前に ExtraInfo を設定するため。
@@ -3365,7 +3372,7 @@ void Engine::keyboardHandler()
 					}
 				}
 
-				if (!handledBySM && isKeyDown && thr != NULL && m_tapHoldState == TH_IDLE && !isSmReinjected)
+				if (!handledBySM && isKeyDown && thr != NULL && m_tapHoldState == TH_IDLE && (!isSmReinjected || isSmDeferred))
 				{
 					// Quick Tap Term check: same key pressed again within QTT window → immediate tap
 					int qtt = (thr->m_quickTapTerm >= 0) ? thr->m_quickTapTerm
@@ -3443,7 +3450,7 @@ void Engine::keyboardHandler()
 					SetEvent(m_tapDanceStartEvent); // restart (or re-signal) the timer
 					handledBySM = true;
 				}
-				else if (isKeyDown && tdr != NULL && m_tapDanceState == TD_IDLE && !isSmReinjected)
+				else if (isKeyDown && tdr != NULL && m_tapDanceState == TD_IDLE && (!isSmReinjected || isSmDeferred))
 				{
 					// First tap of a TapDance sequence
 					m_tapDanceState       = TD_COUNTING;
@@ -3473,13 +3480,29 @@ void Engine::keyboardHandler()
 					}
 					else
 					{
+						// No action for this tap count: replay the taps. This key
+						// came after them, so it must go after the replay too
+						// (issue #33): queue it behind them instead of letting it
+						// fall through now, which would output it first. Mark it as
+						// deferred, not replayed, so that it can still start a
+						// Combo/TapDance/TapHold when it comes back (a key that was
+						// itself a replay keeps that marker). A nodoka internal
+						// repeat (Reserved 1) is not deferred, to keep its marker.
 						SetEvent(m_tapDanceCancelEvent);
 						m_tapDanceState = TD_IDLE;
+						if (kid.Reserved == 0)
+						{
+							std::vector<KEYBOARD_INPUT_DATA> self(1, kid);
+							reInjectKeys(self, (isSmReinjected && !isSmDeferred)
+								? REINJECT_REPLAY : REINJECT_DEFERRED);
+							handledBySM = true;
+						}
 						reInjectKeys(m_tapDanceBuffered);
 					}
 					m_tapDanceCurrentRule = NULL;
 					m_tapDanceBuffered.clear();
-					// Let current key fall through to normal processing
+					// Unless deferred above, let the current key fall through to
+					// normal processing
 				}
 			}
 
@@ -3487,7 +3510,7 @@ void Engine::keyboardHandler()
 			if (!handledBySM)
 			{
 				bool candidate    = isComboCandidate(pressedKey);
-				bool isReInjected = isSmReinjected;
+				bool isReInjected = isSmReinjected && !isSmDeferred;
 
 				// Use engine-level cached mode (overridable at runtime via &SetComboDetector)
 				Setting::ComboDetectorMode detMode = m_comboDetectorMode;

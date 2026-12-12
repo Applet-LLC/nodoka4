@@ -492,8 +492,15 @@ private:
 	static unsigned int WINAPI comboTimer(void *i_this);
 	void comboTimer();
 
+	/// Reserved values that mark events put back into m_inputQueue by reInjectKeys().
+	enum
+	{
+		REINJECT_REPLAY   = 2,	/// replayed by a state machine; does not start Combo/TapDance/TapHold
+		REINJECT_DEFERRED = 3,	/// an original event held back to keep input order; may start them
+	};
 	/// re-inject a list of buffered key events to the front of m_inputQueue
-	void reInjectKeys(const std::vector<KEYBOARD_INPUT_DATA> &i_events);
+	void reInjectKeys(const std::vector<KEYBOARD_INPUT_DATA> &i_events,
+					  USHORT i_tag = REINJECT_REPLAY);
 
 	/// check if i_key appears in any combo rule of the current keymap
 	bool isComboCandidate(const Key *i_key);
