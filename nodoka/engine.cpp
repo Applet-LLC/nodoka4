@@ -1695,8 +1695,9 @@ void Engine::resetKeyStateOnResume()
 
 // Sync modifier key internal state with physical keyboard state.
 // Clears m_isPressed for physical modifier keys that GetAsyncKeyState reports
-// as released, fixing "stuck modifier" scenarios where key-up events were
-// missed by the hook (e.g., during lock screen, UAC dialogs).
+// as released while nodoka still has them pressed on Win32, fixing "stuck
+// modifier" scenarios where key-up events were missed by the hook (e.g.,
+// during lock screen, UAC dialogs).
 // Disabled by default (def option SyncModifierGracePeriod not set).
 // When enabled, a grace period prevents false positives caused by the race between
 // nodoka's key re-injection and Win32 key state update (LL hook and kernel driver modes).
@@ -1755,6 +1756,13 @@ void Engine::syncModifiersFromGetAsyncKeyState()
 
 		// Only act when GetAsyncKeyState says released but nodoka says pressed
 		if (physPressed || !nodokaPressed) continue;
+
+		// Only a key whose make nodoka itself sent to Win32 (and not yet its
+		// break) can have lost its key-up there. If nodoka has released it on
+		// Win32 on purpose -- e.g. an action like ~S-Atmark released the Shift
+		// the user is holding -- the OS reporting it released is expected and
+		// says nothing about the physical key, so keep m_isPressed.
+		if (!foundKey->m_isPressedOnWin32) continue;
 
 		// Grace period: skip clearing if the modifier was pressed very recently.
 		// After nodoka re-injects a key, Win32 key state may not update for
