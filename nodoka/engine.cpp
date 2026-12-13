@@ -993,6 +993,10 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 				sync.dontcare();
 				bool doesRelease = addBasicModifiersAddedByKey(mkey, &sync);
 				bool doesRepress = addBasicModifiersRemovedByKey(mkey, &sync);
+				// another key the user is still holding may have pressed the
+				// same modifier for its own action (e.g. S-_1 and S-_2 held,
+				// one of them released): keep it for that key
+				keepModifiersNeededByOtherKeys(i_c.m_mkey.m_key, &sync);
 				if (doesRelease || doesRepress)
 				{
 					generateModifierEvents(sync);
@@ -1014,6 +1018,7 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 			modifier.add(i_c.m_mkey.m_modifier);
 			generateModifierEvents(modifier);
 			generateKeyEvent(mkey.m_key, true, true);
+			recordModifiersAddedByKey(i_c.m_mkey.m_key, mkey);
 		}
 		break;
 	}
@@ -1147,6 +1152,57 @@ bool Engine::addBasicModifiersRemovedByKey(const ModifiedKey &i_mkey, Modifier *
 		}
 	}
 	return added;
+}
+
+// Remember, for the input key i_inputKey that is being held, the BASIC
+// modifiers its action i_mkey pressed and the user is not physically holding
+// (the ones addBasicModifiersAddedByKey() releases when the key is released).
+// Records of keys that are no longer held are dropped here.
+void Engine::recordModifiersAddedByKey(const Key *i_inputKey, const ModifiedKey &i_mkey)
+{
+	for (auto it = m_addedModifiersByKey.begin(); it != m_addedModifiersByKey.end();)
+	{
+		if (!it->first->m_isPressed)
+			it = m_addedModifiersByKey.erase(it);
+		else
+			++it;
+	}
+	if (!i_inputKey || !i_inputKey->m_isPressed)
+		return; // e.g. a TapDance/Combo fired by its timer: no key is held for it
+
+	unsigned bits = 0;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if (i_mkey.m_modifier.isPressed(type) &&
+			!i_mkey.m_modifier.isDontcare(type) &&
+			!isPressed(type))
+			bits |= 1u << t;
+	}
+	if (bits)
+		m_addedModifiersByKey[i_inputKey] |= bits;
+}
+
+// io_mod holds the modifiers to change after i_inputKey's action was released.
+// Turn back to dontcare each release of a BASIC modifier that another input key
+// the user is still holding has pressed for its own action, so that it stays
+// pressed until that key is released too. Then forget i_inputKey's record.
+void Engine::keepModifiersNeededByOtherKeys(const Key *i_inputKey, Modifier *io_mod)
+{
+	unsigned needed = 0;
+	for (auto it = m_addedModifiersByKey.begin(); it != m_addedModifiersByKey.end(); ++it)
+		if (it->first != i_inputKey && it->first->m_isPressed)
+			needed |= it->second;
+
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if ((needed & (1u << t)) &&
+			!io_mod->isDontcare(type) && !io_mod->isPressed(type))
+			io_mod->dontcare(type);
+	}
+	if (i_inputKey)
+		m_addedModifiersByKey.erase(i_inputKey);
 }
 
 // generate keyboard events for keySeq
@@ -1642,6 +1698,7 @@ void Engine::resetKeyStateOnResume()
 	// 3. counters, one-shot, prefix, temporary locks
 	m_currentKeyPressCount = 0;
 	m_currentKeyPressCountOnWin32 = 0;
+	m_addedModifiersByKey.clear();
 	m_oneShotKey.m_key = NULL;
 	m_isPrefix = false;
 	for (int i = Modifier::Type_TouchpadSticky; i <= Modifier::Type_TouchpadRSticky; ++i)
@@ -2224,6 +2281,7 @@ void Engine::flushPendingModifiersIfIdle()
 			keyboardResetOnWin32();
 		m_currentKeyPressCount = 0;
 		m_currentKeyPressCountOnWin32 = 0;
+		m_addedModifiersByKey.clear();
 		m_oneShotKey.m_key = NULL;
 
 		for (int i = Modifier::Type_TouchpadSticky; i <= Modifier::Type_TouchpadRSticky; ++i)
@@ -5405,6 +5463,7 @@ bool Engine::setSetting(Setting *i_setting)
 			m_lastGeneratedKey =
 				i_setting->m_keyboard.searchKey(*m_lastGeneratedKey);
 		m_repressedModifierKey = NULL; // points into the old keyboard
+		m_addedModifiersByKey.clear(); // so do these keys
 		for (size_t i = 0; i < NUMBER_OF(m_lastPressedKey); ++i)
 			if (m_lastPressedKey[i])
 				m_lastPressedKey[i] =

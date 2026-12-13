@@ -372,6 +372,12 @@ private:
 													 physical state after an action
 													 released it (see
 													 generateActionEvents()) */
+	std::map<const Key *, unsigned> m_addedModifiersByKey; /** BASIC modifiers
+													 (bit = Modifier::Type) that
+													 the action of each held input
+													 key pressed on Win32, so that
+													 releasing one key keeps those
+													 another held key still needs */
 	Key *m_lastPressedKey[2];					 /// last pressed key
 	DWORD m_physModFirstPressedTime[8];			 /// for syncModifiersFromGetAsyncKeyState grace period
 	bool  m_physModWasPressed[8];				 /// previous m_isPressed state per physical modifier
@@ -560,6 +566,11 @@ private:
 	/// add to io_mod (as "must press") the BASIC modifiers i_mkey explicitly
 	/// releases and the user is physically holding; returns true if any
 	bool addBasicModifiersRemovedByKey(const ModifiedKey &i_mkey, Modifier *io_mod);
+	/// record the BASIC modifiers that i_mkey (the action) presses for input key i_inputKey
+	void recordModifiersAddedByKey(const Key *i_inputKey, const ModifiedKey &i_mkey);
+	/// in io_mod, keep (make dontcare) the releases of BASIC modifiers that another
+	/// held input key than i_inputKey still needs, and forget i_inputKey's record
+	void keepModifiersNeededByOtherKeys(const Key *i_inputKey, Modifier *io_mod);
 	/// tap Shift (or Ctrl) so a following Alt/Win release is not a lone tap
 	void generateDummyModifierTap();
 	/// is i_key one of the keyboard's Alt or Windows keys ?
