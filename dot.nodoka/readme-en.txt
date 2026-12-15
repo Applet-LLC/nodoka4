@@ -1,6 +1,6 @@
 # About Nodoka, a General-Purpose Keybinding Remapping Software
 
-https://appletllc.com/  appletllc@gmail.com 2026-08-26
+https://appletllc.com/  appletllc@gmail.com 2026-12-15
 
 ## 1. Overview
 
@@ -10,7 +10,7 @@ Using a configuration file named `dot.nodoka`, you can freely remap the keyboard
 
 The supported OS is Windows 10 22H2 or later.
 
-The device driver is WHQL-signed for Windows 10 22H2 on x86 (32-bit) and Windows 11 24H2 on x64 (64-bit).
+The device driver is WHQL-signed for Windows 10 22H2 on x86 (32-bit) and Windows 11 25H2 on x64 (64-bit).
 
 The executable files, DLLs, and device driver are digitally signed.
 
@@ -47,7 +47,7 @@ From the page below, download and install the x64 or x86 file according to your 
 
 Then restart Windows. Running the setup while Nodoka is not running helps prevent installation failure.
 
-Run either `nodoka-4.33_sample_setup.exe` (trial version) or `nodoka-4.33_setup.exe` (full version) with administrator privileges.
+Run either `nodoka-4.34_sample_setup.exe` (trial version) or `nodoka-4.34_setup.exe` (full version) with administrator privileges.
 
 The device driver is installed during setup. A confirmation dialog may appear if necessary.
 
@@ -171,6 +171,49 @@ Also, to the anonymous person who created the 3.30.1 source for Vista and made i
 Also, to KOBAYASHI Yoshiaki, who developed YAMY, my sincere thanks.
 
 ## 6. Release Notes
+
+### 2026-12-15 4.34
+
+**Summary**
+
+Added ARM64 support. Improved the stability of the hook DLL that obtains the IME status, and added the `SEL-` modifier, which detects whether text is selected, and `&SetImeStatusFallback`. In addition, fixed bugs where a modifier key (Shift/Ctrl/Alt/Win) could remain stuck down or stay released, and bugs where Combo/TapDance could change the order of key inputs.
+
+#### (1) ARM64 support
+
+Added the ARM64 driver (nodokad2), setup (`setup_arm64`), and DriverManager (`DriverManager_arm64.exe`). To obtain window information from ARM64 processes, we also added an ARM64 hook DLL (`nodoka_arm64.dll`), an ARM64 helper (`nodoka_helper_arm64.exe`), and an ARM64 hook DLL for the IME status (`sirius_hook_for_nodoka_arm64.dll`). On ARM64, the x64 version of Nodoka also starts these.
+
+#### (2) Improved stability of the IME status hook DLL, and making it optional
+
+For the hook DLL that obtains the IME status (`sirius_hook`), we minimized the processing done when it is loaded into each application, and rewrote the TSF-based monitoring of the IME status. We also fixed a problem where the conversion mode could not be obtained when an application started with the IME off and the IME was turned on later.
+
+Nodoka can now also run without `sirius_hook`. This is a workaround for a problem where Explorer starts several seconds slower while `sirius_hook` is loaded. While `sirius_hook` is disabled, the IME status can hardly be obtained.
+
+#### (3) Added the `SEL-` modifier (text selection state)
+
+Added the `SEL-` modifier, which lets key assignments depend on whether text is selected in the focused control. It is detected with EM_GETSEL for Edit/RichEdit controls and with UI Automation for others. See the customization help for details.
+
+#### (4) Added `&SetImeStatusFallback`
+
+A function that sets the IME status. It first sets it in the same way as `&SetImeStatus`, and if that does not work, it tries VK_IME_ON/OFF via SendInput (LL hook mode only) and then `$ToggleIME`, in that order. A sample was added to `contrib/ime.nodoka`.
+
+#### (5) Fixed modifier keys stuck down or left released
+
+1. Fixed a bug where, when you released a key assigned an action that includes a modifier key, such as `S-_1`, that modifier key remained pressed.
+2. When an action after remapping releases a modifier key (such as `_1` or `~S-Atmark`) that the user is still physically holding, that key is now pressed again when the key is released. Previously it stayed released until the next key input, so a Shift+click right after might not work. We also made sure that releasing a re-pressed Alt/Win does not open the menu bar or the Start menu.
+3. A modifier key that another held key's action still needs is no longer released when a key is released. For example, with `S-_1` assigned to F5 and `S-_2` assigned to F6, releasing F5 while holding both used to release Shift even though F6 was still held.
+4. Fixed a bug where, with the def option `SyncModifierGracePeriod` set, a modifier key that an action had released on purpose was mistaken for a lost key-up, and the key the user was holding was treated as released.
+
+#### (6) Fixed key order and lost input in Combo/TapDance
+
+1. When a Combo/TapDance did not fire and the buffered key inputs were put back, a key-up made in the meantime could overtake them and leave a key stuck down. This has been fixed. (Example: with `ComboDetector = strict-order` and `combo J K`, pressing K and then J.)
+2. Fixed a bug in driver mode where the next read request was issued to the driver before the previous one completed, so key input could be lost and a key left stuck down.
+3. Fixed a bug where, when another key was pressed while a TapDance was being judged and the current tap count had no action, that key was output before the taps that were put back. (Example: with `tapdance A = tap1=S-A`, pressing A A B produced B A A.)
+
+#### (7) Other fixes and changes
+
+In driver mode, fixed a bug where the key state from before the lock remained after unlocking the screen. Key releases made on the lock screen do not reach Nodoka, so the L of Win+L was processed again after unlocking, causing key assignments to stop working or the screen to lock again immediately.
+
+The Start menu shortcuts (Nodoka and GuiEdit) are now created in the "Applet" folder. When updating from a previous version, the old shortcuts are removed.
 
 ### 2026-08-26 4.33
 
