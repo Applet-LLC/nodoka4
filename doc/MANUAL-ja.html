@@ -59,10 +59,10 @@
 		　</font></p>
 		<ul>
 			<li><font face="ＭＳ Ｐゴシック">はじめに</font><ul>
-			<li><font face="ＭＳ Ｐゴシック">Windows 10 22H2 以降向けの汎用キーバインディング変更ソフトです。</font></li>
+			<li><font face="ＭＳ Ｐゴシック">Windows 11 25H2 以降向けの汎用キーバインディング変更ソフトです。ARM版もサポートしています。Windows 10では評価しておらず、サポート外となります。</font></li>
 			<li><font face="ＭＳ Ｐゴシック">実行ファイルには、EV署名を、またデバイスドライバにはWHQL署名を付与し、管理者権限へのアプリへの操作および、x64環境では、x86, 
 			x64両方のアプリへの操作が可能です。</font></li>
-			<li><font face="ＭＳ Ｐゴシック">「窓使いの憂鬱」Version 3.30から「のどか」Version 4.33
+			<li><font face="ＭＳ Ｐゴシック">「窓使いの憂鬱」Version 3.30から「のどか」Version 4.34
 			までの変更/修正点については、<b><a href="#HISTORY">改版履歴</a></b>を ご覧ください。</font></li>
 			<li>
 			<font face="ＭＳ Ｐゴシック"><a href="#FAQ">FAQ</a>や<a href="#BUGS">バグ</a>に出ていない情報の掲載箇所については、別途準備中です。</font></ul>
@@ -133,7 +133,7 @@
 			$11(=1800円)）は、</font><a target="_blank" href="https://appletllc.com/ソフトウェア/">https://appletllc.com/ソフトウェア/</a>
 				<font face="ＭＳ Ｐゴシック">にて販売しています。<br>
 				Gumroadを使ったクレジットカードでのお支払いとなります。なお将来にわたって、無償バージョンアップを保証するものでは
-				ありません(4.32はメジャーバージョンアップを予定していましたが、バグ対応のみだったため無償です。販売管理もGumroadへ移行しました。詳しくは<a href="#SUPPORT">サポートの項</a>をご覧ください)。<br>ソースコードは、<a target="_blank" href="../LICENSE.txt">EPL 2.0
+				ありません(販売管理はGumroadへ移行しました。詳しくは<a href="#SUPPORT">サポートの項</a>をご覧ください)。<br>ソースコードは、<a target="_blank" href="../LICENSE.txt">EPL 2.0
 			(Eclipse Public License 2.0)</a> で <a target="_blank" href="https://github.com/Applet-LLC/nodoka4">https://github.com/Applet-LLC/nodoka4</a>
 			にて公開しています。</font></li>
 				<li><font face="ＭＳ Ｐゴシック">ユーザサポートについては、<a href="#SUPPORT">サポートの項</a>をご覧ください。<br>　</font></li>
@@ -183,8 +183,8 @@
 
 			<p></p><p></p>
 		<li><b><font face="ＭＳ Ｐゴシック">アプリのインストール</font></b></font><p><font face="ＭＳ Ｐゴシック">入手された実行ファイル  
-		<span class="auto-style6">nodoka-4.33_sample_setup.exe</span>
-		(試用版), <span class="auto-style6">nodoka-4.33_setup.exe</span> (正式版)を
+		<span class="auto-style6">nodoka-4.34_sample_setup.exe</span>
+		(試用版), <span class="auto-style6">nodoka-4.34_setup.exe</span> (正式版)を
 		<strong>Administrator（管理者）</strong>権限で実行してください。しばらくすると「のどか」のインストール作業が開始され
 		、下記に示すダイアログが表示されます。(ドメインに参加している場合には、ローカルPCの管理者権限での実行が必要です。)<br>もし、「のどか」実行中の場合では、先に、「のどか」を終了させるかどうか、ダイアログによる問い合わせがあるので、OKで進めてください。&nbsp;</font></p>
 		<p><img border="0" src="setup1.jpg" width="524" height="392"></p>
@@ -1871,6 +1871,47 @@
 		
 		<dt class="h1"><font face="ＭＳ Ｐゴシック"><a name="HISTORY">１６. 改版履歴　history</a></font>
 <dd class="d1">
+	<div>
+		<p>2026/12/16 4.34 </p>
+		<p><b>概要</b><br>サポートOSとして、Windows 11 25H2以降とし、ARM64にも対応しました。IME状態を取得するフックDLLの安定性を向上し、テキスト選択の有無を判定する SEL- 修飾子と、&amp;SetImeStatusFallback を追加しました。あわせて、モディファイヤキー(Shift/Ctrl/Alt/Win)が押されたまま、または離されたままになる不具合と、Combo/TapDanceでキー入力の順序が入れ替わる不具合を修正しました。</p>
+
+    <h4>(1) ARM64対応とサポートOS</h4>
+    <p>サポートOSとして、Windows 11 25H2以降のみとなります。Windows 10 でもインストールできますが、サポート対象外です。Windows 10 の最終版22H2では、4.30をお勧めします。</p>
+	<p>ARM64版のドライバ(nodokad2)、セットアップ(setup_arm64)、DriverManager(DriverManager_arm64.exe)を追加しました。また、ARM64のプロセスからウィンドウ情報を取得するため、ARM64版のフックDLL(nodoka_arm64.dll)とヘルパー(nodoka_helper_arm64.exe)、IME状態取得用のフックDLL(sirius_hook_for_nodoka_arm64.dll)を追加しました。ARM64環境では、x64版の「のどか」がこれらを起動します。</p>
+
+    <h4>(2) IME状態取得用フックDLLの安定性向上と、削除対応</h4>
+    <p>IME状態を取得するフックDLL(sirius_hook)について、各アプリへの読み込み時の処理を最小限にし、TSFによるIME状態の監視を書き直しました。IMEをOFFにした状態で起動したアプリで、後からONにしたときに変換モードを取得できない問題も修正しています。</p>
+    <p>なお、sirius_hookが無い場合でも、のどかは動作可能としました。これはsirius_hookがロードされているとExplorerの起動が数秒遅くなるという不具合に対するワークアラウンドです。sirius_hookが無効の場合、IMEの状態ステータスは、ほとんど取れなくなります。</p>
+
+    <h4>(3) テキスト選択状態を示すモディファイヤ SEL- の追加</h4>
+    <p>フォーカスのあるコントロールでテキストが選択されているかどうかを、キー割り当ての条件に使える <code>SEL-</code> 修飾子を追加しました。Edit/RichEditにはEM_GETSELで、それ以外にはUI Automationで判定します。詳しくは、<a href="CUSTOMIZE-ja.html#SEL-Modifier">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <h4>(4) &amp;SetImeStatusFallback の追加</h4>
+    <p>IMEの状態を設定する関数です。<code>&amp;SetImeStatus</code> と同じ方法で設定し、うまくいかない場合は、SendInputによるVK_IME_ON/OFF(LLフックモードのみ)、<code>$ToggleIME</code> の順に試します。サンプルを contrib/ime.nodoka に追加しました。詳しくは、<a href="CUSTOMIZE-ja.html#function_SetImeStatusFallback">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <h4>(5) モディファイヤキーの押しっぱなし・離されたままの不具合の修正</h4>
+    <ol>
+        <li><code>S-_1</code> のように、モディファイヤキーを含むアクションを割り当てたキーを離したときに、そのモディファイヤキーが押されたままになる不具合を修正しました。</li>
+        <li>リマップ後のアクションがモディファイヤキーを離した場合(<code>_1</code> や <code>~S-Atmark</code> など)に、ユーザーがまだ物理的に押しているそのキーを、キーを離すときに押し直すようにしました。これまでは次のキー入力まで離されたままになり、直後のShift+クリックなどが効かないことがありました。押し直したAlt/Winを離したときに、メニューバーやスタートメニューが開かないようにも対処しています。</li>
+        <li>別のキーのアクションがまだ必要としているモディファイヤキーを、キーを離したときに解放しないようにしました。例えば、F5に <code>S-_1</code>、F6に <code>S-_2</code> を割り当てて両方を押しているとき、F5を離すとF6が押されたままでもShiftが離されていました。</li>
+        <li><code>def option SyncModifierGracePeriod</code> を指定しているとき、アクションが意図的に離したモディファイヤキーを、キーアップの取りこぼしと誤認して、ユーザーが押しているキーが離されたものとして扱ってしまう不具合を修正しました。</li>
+    </ol>
+
+    <h4>(6) Combo/TapDanceのキー入力順序・取りこぼしの修正</h4>
+    <ol>
+        <li>Combo/TapDanceが成立せず、溜めていたキー入力を元に戻すときに、その間に離されたキーのキーアップに追い越されて、キーが押されたままになる不具合を修正しました。(例: <code>ComboDetector=strict-order</code> で <code>combo J K</code> を設定して、K、Jの順に押したとき)</li>
+        <li>ドライバモードで、ドライバへの読み取り要求が完了する前に次の要求を出してしまい、キー入力が失われてキーが押されたままになることがある不具合を修正しました。</li>
+        <li>TapDanceの判定中に別のキーが押され、現在のタップ回数にアクションが無い場合に、そのキーが、元に戻したタップより先に出力される不具合を修正しました。(例: <code>tapdance A = tap1=S-A</code> のとき、A A B と押すと B A A と出力されていた)</li>
+    </ol>
+
+    <h4>(7) その他の修正、仕様変更</h4>
+    <ol>
+        <li>ドライバモードで、画面ロックの解除後に、ロック前のキー状態が残る不具合を修正しました。ロック画面で押したキーの離した操作が「のどか」に届かないため、Win+L の L が解除後に再処理され、キー割り当てが効かなくなったり、すぐに再ロックされたりしていました。</li>
+        <li>スタートメニューのショートカット(「のどか」、GuiEdit)は、「Applet」フォルダ内に作成されます。以前のバージョンから更新した場合は、旧ショートカットが削除されます。</li>
+    </ol>
+	</div>
+
+	<br><br>
 	<div>
 		<p>2026/08/26 4.33 </p>
 		<p><b>概要</b><br>Combo/TapDanceで、モディファイヤキー(Shift/Ctrl等)が押されたまま戻らなくなることがある不具合を修正しました。また、TapDanceの誤認識修正と、Combo/TapDance/TapHoldまわりのドキュメント記載を整備しました。あわせて、.nodoka拡張子をエクスプローラーの「新規作成」メニューに追加しました。</p>

@@ -1,6 +1,6 @@
 汎用キーバインディング変更ソフト「のどか」について
 
-https://appletllc.com/ appletllc@gmail.com 2026-12-15
+https://appletllc.com/ appletllc@gmail.com 2026-12-16
 
 
 1. 概要
@@ -8,8 +8,8 @@ https://appletllc.com/ appletllc@gmail.com 2026-12-15
 
 　dot.nodokaという設定ファイルを用いて、ある程度自由に、キーボードの配列を変えることが可能です。
 
-　サポートOSは、Windows 10 22H2以降です。
-、デバイスドライバはx86(32bit)版はWindows 10 22H2, x64(64bit)版はWindows 11 25H2にてWHQL署名取得したものとなります。
+　サポートOSは、Windows 11 25H2以降です。Windows 10では評価しておらず、サポート外となります。
+　デバイスドライバ x64(64bit)版は、Windows 11 25H2にてWHQL署名取得したものとなります。
 　実行ファイル、DLLならびにデバイスドライバに署名が付いています。
 　
 　試用版は起動後30分で自動終了します。
@@ -210,15 +210,17 @@ THE SOFTWARE.
 
 6. 更新内容　（詳細や履歴についてはヘルプの改版履歴をご覧ください。）
 
-2026-12-15 4.34
+2026-12-16 4.34
 
 概要
-　ARM64に対応しました。
+　サポートOSとして、Windows 11 25H2以降とし、ARM64にも対応しました。
 　IME状態を取得するフックDLLの安定性を向上し、テキスト選択の有無を判定する SEL- 修飾子と、&SetImeStatusFallback を追加しました。
 　あわせて、モディファイヤキー(Shift/Ctrl/Alt/Win)が押されたまま、または離されたままになる不具合と、Combo/TapDanceでキー入力の順序が
 　入れ替わる不具合を修正しました。
 
-(1) ARM64対応
+(1) ARM64対応とサポートOS
+　サポートOSとして、Windows 11 25H2以降のみとなります。Windows 10 でもインストールできますが、サポート対象外です。
+　Windows 10 の最終版22H2では、4.30をお勧めします。
 　ARM64版のドライバ(nodokad2)、セットアップ(setup_arm64)、DriverManager(DriverManager_arm64.exe)を追加しました。
 　また、ARM64のプロセスからウィンドウ情報を取得するため、ARM64版のフックDLL(nodoka_arm64.dll)とヘルパー(nodoka_helper_arm64.exe)、
 　IME状態取得用のフックDLL(sirius_hook_for_nodoka_arm64.dll)を追加しました。ARM64環境では、x64版の「のどか」がこれらを起動します。

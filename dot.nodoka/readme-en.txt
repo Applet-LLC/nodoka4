@@ -1,6 +1,6 @@
 # About Nodoka, a General-Purpose Keybinding Remapping Software
 
-https://appletllc.com/  appletllc@gmail.com 2026-12-15
+https://appletllc.com/  appletllc@gmail.com 2026-12-16
 
 ## 1. Overview
 
@@ -8,7 +8,7 @@ This is a derivative version of the software “Madousai no Yuutsu” (“Window
 
 Using a configuration file named `dot.nodoka`, you can freely remap the keyboard layout to a certain extent.
 
-The supported OS is Windows 10 22H2 or later.
+The supported OS is Windows 11 25H2 or later. Windows 10 has not been evaluated and is not supported.
 
 The device driver is WHQL-signed for Windows 10 22H2 on x86 (32-bit) and Windows 11 25H2 on x64 (64-bit).
 
@@ -172,13 +172,15 @@ Also, to KOBAYASHI Yoshiaki, who developed YAMY, my sincere thanks.
 
 ## 6. Release Notes
 
-### 2026-12-15 4.34
+### 2026-12-16 4.34
 
 **Summary**
 
-Added ARM64 support. Improved the stability of the hook DLL that obtains the IME status, and added the `SEL-` modifier, which detects whether text is selected, and `&SetImeStatusFallback`. In addition, fixed bugs where a modifier key (Shift/Ctrl/Alt/Win) could remain stuck down or stay released, and bugs where Combo/TapDance could change the order of key inputs.
+The supported OS is now Windows 11 25H2 or later, and ARM64 is also supported. Improved the stability of the hook DLL that obtains the IME status, and added the `SEL-` modifier, which detects whether text is selected, and `&SetImeStatusFallback`. In addition, fixed bugs where a modifier key (Shift/Ctrl/Alt/Win) could remain stuck down or stay released, and bugs where Combo/TapDance could change the order of key inputs.
 
-#### (1) ARM64 support
+#### (1) ARM64 support and supported OS
+
+The only supported OS is now Windows 11 25H2 or later. Nodoka can still be installed on Windows 10, but it is not supported. For Windows 10 (final version 22H2), we recommend 4.30.
 
 Added the ARM64 driver (nodokad2), setup (`setup_arm64`), and DriverManager (`DriverManager_arm64.exe`). To obtain window information from ARM64 processes, we also added an ARM64 hook DLL (`nodoka_arm64.dll`), an ARM64 helper (`nodoka_helper_arm64.exe`), and an ARM64 hook DLL for the IME status (`sirius_hook_for_nodoka_arm64.dll`). On ARM64, the x64 version of Nodoka also starts these.
 
