@@ -49,6 +49,7 @@ $ManifestFiles = @(
     'exe.x64.nua\nodoka64_nua.manifest'
     'nodoka\nodoka.manifest'
     'nodoka_helper\nodoka_helper.manifest'
+    'nodoka_helper.arm64\nodoka_helper.manifest'
     's\setup.manifest'
     's.x64\setup64.manifest'
 )
