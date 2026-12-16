@@ -87,7 +87,7 @@ DISTRIB_MANUAL	=											\
 		..\doc\CUSTOMIZE-en.html							\
 		..\doc\edit-setting-ja.png							\
 		..\doc\investigate-ja.png							\
-		..\doc\log-ja.jpg									\
+		..\doc\log-ja.png									\
 		..\doc\MANUAL-ja.html								\
 		..\doc\MANUAL-en.html								\
 		..\doc\menu-ja.png									\
@@ -98,7 +98,7 @@ DISTRIB_MANUAL	=											\
 		..\doc\setting-ja.png								\
 		..\doc\syntax.txt									\
 		..\doc\target.png									\
-		..\doc\version.jpg									\
+		..\doc\version.png									\
 		..\doc\tasktray-icon.png							\
 		..\doc\copy-ja.png									\
 		..\doc\virtualstore-ja.png							\
@@ -106,7 +106,6 @@ DISTRIB_MANUAL	=											\
 		..\doc\regedit.png									\
 		..\doc\104.gif										\
 		..\doc\109.gif										\
-		..\doc\version86.jpg								\
 		..\doc\tasktray-icon7.png							\
 		..\doc\tasktray-icon7help.png						\
 		..\doc\tasktray-icon7help2.png						\
