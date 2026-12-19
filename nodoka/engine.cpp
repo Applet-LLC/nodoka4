@@ -842,19 +842,29 @@ void Engine::generateKeyEvent(Key *i_key, bool i_doPress, bool i_isByAssign)
 	outputToLog(i_key, mkey, 1);
 }
 
-// tap Shift (or Ctrl if there is no Shift key) so that a following Alt/Win
-// release is not seen by Win32 as a lone Alt/Win tap
+// Tap a key that is mapped to no virtual key, so that a following Alt/Win
+// release is not seen by Win32 as a lone Alt/Win tap (menu bar / Start menu).
+//
+// This used to tap Shift (or Ctrl). With Alt held, Shift made Windows switch
+// the input language (Alt+Shift hotkey, issue #36), and Ctrl would look like a
+// Ctrl tap to apps that react to a double tap of Ctrl (issue #35). Scan code
+// 0x74 has no virtual key in the Japanese, US and Korean layouts: Win32 and
+// applications get it as VK 0xFF with no character, and it still counts as a
+// key between Alt/Win down and up (checked on the test bench, the same idea as
+// the VK 0xFF dummy key of PowerToys Keyboard Manager).
 void Engine::generateDummyModifierTap()
 {
-	Keyboard::Mods *mods =
-		&m_setting->m_keyboard.getModifiers(Modifier::Type_Shift);
-	if (mods->size() == 0)
-		mods = &m_setting->m_keyboard.getModifiers(Modifier::Type_Control);
-	if (0 < mods->size())
-	{
-		generateKeyEvent(mods->front(), true, false);
-		generateKeyEvent(mods->front(), false, false);
-	}
+	static const USHORT DUMMY_SCAN_CODE = 0x74;
+
+	KEYBOARD_INPUT_DATA kid = {0, 0, 0, 0, 0};
+	kid.MakeCode = DUMMY_SCAN_CODE;
+	injectInputOut(&kid);
+	kid.Flags = KEYBOARD_INPUT_DATA::BREAK;
+	injectInputOut(&kid);
+	m_lastGeneratedKey = NULL; // as after the up of any generated key
+
+	Acquire a(&m_log, 1);
+	m_log << _T("\t\t    =>\t0x74   dummy key tap (D-, U-)") << std::endl;
 }
 
 // is i_key one of the keyboard's Alt or Windows keys ?

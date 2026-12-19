@@ -587,7 +587,7 @@ private:
 	void processPendingModifierRepress();
 	/// the BASIC modifier type i_key belongs to, or -1
 	int basicModifierTypeOf(const Key *i_key);
-	/// tap Shift (or Ctrl) so a following Alt/Win release is not a lone tap
+	/// tap a key with no virtual key, so a following Alt/Win release is not a lone tap
 	void generateDummyModifierTap();
 	/// is i_key one of the keyboard's Alt or Windows keys ?
 	bool isAltOrWindowsKey(const Key *i_key);
