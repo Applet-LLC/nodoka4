@@ -1213,6 +1213,9 @@ bool Engine::deferModifierRepress(Modifier *io_mod)
 		if (static_cast<DWORD>(delay) <= elapsed)
 		{
 			repressNow = true;
+			Acquire a(&m_log, 1);
+			m_log << _T("* re-press of modifier type ") << t
+				  << _T(" now, released ") << elapsed << _T("ms ago") << std::endl;
 			continue;
 		}
 		io_mod->dontcare(type);
@@ -1251,15 +1254,14 @@ void Engine::processPendingModifierRepress()
 			continue; // the user released it meanwhile: nothing to re-press
 		mod.press(type);
 		any = true;
+		Acquire b(&m_log, 1);
+		m_log << _T("* re-press of modifier type ") << t << _T(" due, released ")
+			  << (now - m_modReleasedOnWin32Time[t]) << _T("ms ago") << std::endl;
 	}
 	if (!any)
 		return;
 
 	Acquire a(&m_cs);
-	{
-		Acquire b(&m_log, 1);
-		m_log << _T("* re-press modifiers released by an action") << std::endl;
-	}
 	generateModifierEvents(mod);
 	// remember a re-pressed Alt/Win, so that its later release is not seen
 	// as a lone Alt/Win tap (see generateKeyEvent())
