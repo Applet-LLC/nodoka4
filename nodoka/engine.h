@@ -372,6 +372,13 @@ private:
 													 physical state after an action
 													 released it (see
 													 generateActionEvents()) */
+	DWORD m_modReleasedOnWin32Time[Modifier::Type_BASIC]; /** when nodoka last
+													 sent a break of a modifier
+													 key of each BASIC type */
+	unsigned m_pendingRepressMask;				 /** BASIC modifiers (bit = 1 << type)
+													 to re-press once their delay
+													 has passed (issue #35) */
+	DWORD m_pendingRepressDue[Modifier::Type_BASIC]; /// when to re-press each
 	std::map<const Key *, unsigned> m_addedModifiersByKey; /** BASIC modifiers
 													 (bit = Modifier::Type) that
 													 the action of each held input
@@ -571,6 +578,15 @@ private:
 	/// in io_mod, keep (make dontcare) the releases of BASIC modifiers that another
 	/// held input key than i_inputKey still needs, and forget i_inputKey's record
 	void keepModifiersNeededByOtherKeys(const Key *i_inputKey, Modifier *io_mod);
+	/// in io_mod, postpone each re-press of a BASIC modifier that nodoka
+	/// released less than ModifierRepressDelay ago (issue #35); returns true
+	/// if io_mod still re-presses any modifier now
+	bool deferModifierRepress(Modifier *io_mod);
+	/// re-press the postponed modifiers whose delay has passed, if the user
+	/// is still holding them
+	void processPendingModifierRepress();
+	/// the BASIC modifier type i_key belongs to, or -1
+	int basicModifierTypeOf(const Key *i_key);
 	/// tap Shift (or Ctrl) so a following Alt/Win release is not a lone tap
 	void generateDummyModifierTap();
 	/// is i_key one of the keyboard's Alt or Windows keys ?

@@ -96,6 +96,7 @@ public:
 	int m_key6of6;
 	int m_SyncModifierGracePeriod; // grace period [ms] for syncModifiersFromGetAsyncKeyState
 	int m_ModifierAutoClear;       // auto-clear stuck modifiers after N seconds of inactivity (0=disabled)
+	int m_ModifierRepressDelay;    // [ms] minimum time between nodoka releasing a held modifier for an action and pressing it again (0=never re-press)
 
 	/// combo / taphold / tapdance global defaults
 	int  m_ComboWindow;            ///< combo simultaneous window [ms]
@@ -172,6 +173,7 @@ public:
 		  m_key6of6(0),
 		  m_SyncModifierGracePeriod(0),
 		  m_ModifierAutoClear(0),
+		  m_ModifierRepressDelay(600),
 		  m_oneShotRepeatableDelay(0),
 		  m_ComboWindow(50),
 		  m_TapHoldThreshold(200),

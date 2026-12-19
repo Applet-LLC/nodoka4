@@ -799,6 +799,15 @@ void Engine::generateKeyEvent(Key *i_key, bool i_doPress, bool i_isByAssign)
 		}
 		i_key->m_isPressedOnWin32 = i_doPress;
 
+		// remember when a modifier was last released on Win32, so that a
+		// re-press can keep a distance from it (see deferModifierRepress())
+		if (!i_doPress && !isAlreadyReleased)
+		{
+			int type = basicModifierTypeOf(i_key);
+			if (0 <= type)
+				m_modReleasedOnWin32Time[type] = timeGetTime();
+		}
+
 		if (i_isByAssign)
 			i_key->m_isPressedByAssign = i_doPress;
 
@@ -987,12 +996,17 @@ void Engine::generateActionEvents(const Current &i_c, const Action *i_a,
 			// - re-press the modifiers this action released (e.g. Shift of _1
 			//   pressed while holding Shift) that the user is still physically
 			//   holding, so that e.g. Shift+click works before the next key.
+			//   The re-press waits until ModifierRepressDelay has passed since
+			//   the release, so that "release, re-press, user releases" is not
+			//   seen as a double tap of the modifier (issue #35).
 			if (i_releaseAddedModifiers)
 			{
 				Modifier sync;
 				sync.dontcare();
 				bool doesRelease = addBasicModifiersAddedByKey(mkey, &sync);
 				bool doesRepress = addBasicModifiersRemovedByKey(mkey, &sync);
+				if (doesRepress)
+					doesRepress = deferModifierRepress(&sync);
 				// another key the user is still holding may have pressed the
 				// same modifier for its own action (e.g. S-_1 and S-_2 held,
 				// one of them released): keep it for that key
@@ -1152,6 +1166,105 @@ bool Engine::addBasicModifiersRemovedByKey(const ModifiedKey &i_mkey, Modifier *
 		}
 	}
 	return added;
+}
+
+// the BASIC modifier type (Shift/Ctrl/Alt/Win) i_key is a modifier key of, or -1
+int Engine::basicModifierTypeOf(const Key *i_key)
+{
+	if (!m_setting || !i_key)
+		return -1;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Keyboard::Mods &mods =
+			m_setting->m_keyboard.getModifiers(static_cast<Modifier::Type>(t));
+		for (Keyboard::Mods::iterator i = mods.begin(); i != mods.end(); ++i)
+			if (*i == i_key)
+				return t;
+	}
+	return -1;
+}
+
+// io_mod holds, as "must press", the BASIC modifiers an action released and
+// the user is still holding (see addBasicModifiersRemovedByKey()). Pressing
+// one of them again right away makes Win32 see "Ctrl U-Ctrl ... Ctrl U-Ctrl"
+// when the user releases it soon after, which applications take for a double
+// tap of Ctrl (issue #35: key C-d = Del brought up an app bound to Ctrl x2).
+// So re-press a modifier now only if ModifierRepressDelay has passed since
+// nodoka released it; otherwise turn it back to dontcare in io_mod and leave
+// it to processPendingModifierRepress(). With ModifierRepressDelay = 0 the
+// modifiers are not re-pressed at all (as before #30). Returns true if io_mod
+// still re-presses any modifier.
+bool Engine::deferModifierRepress(Modifier *io_mod)
+{
+	const int delay = m_setting ? m_setting->m_ModifierRepressDelay : 0;
+	const DWORD now = timeGetTime();
+	bool repressNow = false;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if (io_mod->isDontcare(type) || !io_mod->isPressed(type))
+			continue;
+		if (delay <= 0)
+		{
+			io_mod->dontcare(type);
+			continue;
+		}
+		DWORD elapsed = now - m_modReleasedOnWin32Time[t];
+		if (static_cast<DWORD>(delay) <= elapsed)
+		{
+			repressNow = true;
+			continue;
+		}
+		io_mod->dontcare(type);
+		m_pendingRepressMask |= 1u << t;
+		m_pendingRepressDue[t] = m_modReleasedOnWin32Time[t] + delay;
+		{
+			Acquire a(&m_log, 1);
+			m_log << _T("* re-press of modifier type ") << t
+				  << _T(" postponed by ") << (static_cast<DWORD>(delay) - elapsed) << _T("ms") << std::endl;
+		}
+	}
+	return repressNow;
+}
+
+// Re-press the modifiers deferModifierRepress() postponed whose time has come,
+// if the user is still holding them. Called while the keyboard handler is idle
+// and before it processes a key. A new key press cancels the pending re-press
+// (see keyboardHandler()): that key's own processing sets the modifiers.
+void Engine::processPendingModifierRepress()
+{
+	if (!m_pendingRepressMask || !m_setting)
+		return;
+	const DWORD now = timeGetTime();
+	Modifier mod;
+	mod.dontcare();
+	bool any = false;
+	for (int t = Modifier::Type_begin; t < Modifier::Type_BASIC; ++t)
+	{
+		if (!(m_pendingRepressMask & (1u << t)))
+			continue;
+		if (static_cast<LONG>(now - m_pendingRepressDue[t]) < 0)
+			continue; // not yet
+		m_pendingRepressMask &= ~(1u << t);
+		Modifier::Type type = static_cast<Modifier::Type>(t);
+		if (!isPressed(type))
+			continue; // the user released it meanwhile: nothing to re-press
+		mod.press(type);
+		any = true;
+	}
+	if (!any)
+		return;
+
+	Acquire a(&m_cs);
+	{
+		Acquire b(&m_log, 1);
+		m_log << _T("* re-press modifiers released by an action") << std::endl;
+	}
+	generateModifierEvents(mod);
+	// remember a re-pressed Alt/Win, so that its later release is not seen
+	// as a lone Alt/Win tap (see generateKeyEvent())
+	if (m_lastGeneratedKey && isAltOrWindowsKey(m_lastGeneratedKey))
+		m_repressedModifierKey = m_lastGeneratedKey;
 }
 
 // Remember, for the input key i_inputKey that is being held, the BASIC
@@ -1699,6 +1812,7 @@ void Engine::resetKeyStateOnResume()
 	m_currentKeyPressCount = 0;
 	m_currentKeyPressCountOnWin32 = 0;
 	m_addedModifiersByKey.clear();
+	m_pendingRepressMask = 0;
 	m_oneShotKey.m_key = NULL;
 	m_isPrefix = false;
 	for (int i = Modifier::Type_TouchpadSticky; i <= Modifier::Type_TouchpadRSticky; ++i)
@@ -2282,6 +2396,7 @@ void Engine::flushPendingModifiersIfIdle()
 		m_currentKeyPressCount = 0;
 		m_currentKeyPressCountOnWin32 = 0;
 		m_addedModifiersByKey.clear();
+		m_pendingRepressMask = 0;
 		m_oneShotKey.m_key = NULL;
 
 		for (int i = Modifier::Type_TouchpadSticky; i <= Modifier::Type_TouchpadRSticky; ++i)
@@ -2583,6 +2698,7 @@ void Engine::keyboardHandler()
 		{
 		case WAIT_TIMEOUT: // timeoutしたのでcontinueして戻る。
 			bbi = false;   // ReadFile()は完了していないので、次回 ReadFile()を実行させない。
+			processPendingModifierRepress(); // issue #35
 #ifndef KBDADDID_DEBUG_MINIMAL
 			// delayMAXチェック
 			currentTime = timeGetTime();
@@ -3187,6 +3303,7 @@ void Engine::keyboardHandler()
 
 		// Sync modifier state with physical keys to avoid stuck modifiers
 		syncModifiersFromGetAsyncKeyState();
+		processPendingModifierRepress(); // issue #35: one that is due comes first
 		m_prevKeyEventTime = m_lastKeyEventTime; // save previous timestamp for ComboIdleThreshold
 		m_lastKeyEventTime = timeGetTime();
 
@@ -3211,7 +3328,12 @@ void Engine::keyboardHandler()
 		if (c.m_mkey.m_key)
 		{
 			if (!c.m_mkey.m_key->m_isPressed && isPhysicallyPressed)
+			{
 				++m_currentKeyPressCount;
+				// a new key sets the modifiers for itself: drop a postponed
+				// re-press (issue #35)
+				m_pendingRepressMask = 0;
+			}
 			else if (c.m_mkey.m_key->m_isPressed && !isPhysicallyPressed)
 				--m_currentKeyPressCount;
 			c.m_mkey.m_key->m_isPressed = isPhysicallyPressed;
@@ -4591,6 +4713,7 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_currentKeyPressCountOnWin32(0),
 	  m_lastGeneratedKey(NULL),
 	  m_repressedModifierKey(NULL),
+	  m_pendingRepressMask(0),
 	  m_oneShotRepeatableRepeatCount(0),
 	  m_isPrefix(false),
 	  m_currentKeymap(NULL),
@@ -4621,6 +4744,8 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 
 	// initialize physical modifier press tracking (for syncModifiersFromGetAsyncKeyState)
 	memset(m_physModFirstPressedTime, 0, sizeof(m_physModFirstPressedTime));
+	memset(m_modReleasedOnWin32Time, 0, sizeof(m_modReleasedOnWin32Time));
+	memset(m_pendingRepressDue, 0, sizeof(m_pendingRepressDue));
 	memset(m_physModWasPressed,       0, sizeof(m_physModWasPressed));
 	m_lastKeyEventTime = 0;
 	m_prevKeyEventTime = 0;
@@ -5464,6 +5589,7 @@ bool Engine::setSetting(Setting *i_setting)
 				i_setting->m_keyboard.searchKey(*m_lastGeneratedKey);
 		m_repressedModifierKey = NULL; // points into the old keyboard
 		m_addedModifiersByKey.clear(); // so do these keys
+		m_pendingRepressMask = 0;
 		for (size_t i = 0; i < NUMBER_OF(m_lastPressedKey); ++i)
 			if (m_lastPressedKey[i])
 				m_lastPressedKey[i] =

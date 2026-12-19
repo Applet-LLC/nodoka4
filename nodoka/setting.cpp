@@ -844,6 +844,17 @@ void SettingLoader::load_DEFINE_OPTION()
 		}
 		load_ARGUMENT(&m_setting->m_SyncModifierGracePeriod);
 	}
+	else if (*t == _T("ModifierRepressDelay"))
+	{
+		if (*getToken() != _T("="))
+		{
+			throw ErrorMessage()
+				<< _T("there must be `=' after `def option ModifierRepressDelay'.");
+		}
+		load_ARGUMENT(&m_setting->m_ModifierRepressDelay);
+		if (m_setting->m_ModifierRepressDelay < 0)
+			m_setting->m_ModifierRepressDelay = 0;
+	}
 	else if (*t == _T("ModifierAutoClear"))
 	{
 		if (*getToken() != _T("="))
