@@ -172,6 +172,24 @@ Also, to KOBAYASHI Yoshiaki, who developed YAMY, my sincere thanks.
 
 ## 6. Release Notes
 
+### 2026-12-XX 4.35
+
+**Summary**
+
+Fixed a bug introduced in 4.34 in the timing of re-pressing a modifier key. Also fixed a long-standing bug where releasing Alt/Win could switch the input language.
+
+#### (1) Modifier keys are now re-pressed after a wait
+
+In 4.34, a modifier key that an action released was pressed again as soon as the key was released. Because of this, applications started by pressing Ctrl twice (such as Clibor) could start by mistake. For example, with Delete assigned to Ctrl+D, pressing and releasing D while holding Ctrl and then releasing Ctrl was detected as pressing Ctrl twice.
+
+Nodoka now waits a set time (600 ms by default) after the modifier key is released before pressing it again, and does not press it again if another key is pressed in the meantime. The wait can be changed with `def option ModifierRepressDelay`; 0 means the key is never pressed again. See the customization help for details.
+
+#### (2) Fixed the input language switching when Alt/Win is released
+
+When Alt/Win is released for an action, Nodoka presses and releases a dummy key just before, so that the menu bar or the Start menu does not open. Until now, Shift was used as the dummy, so on systems where Alt+Shift switches the input language, the input language could switch (for example, pressing Alt+F10 with `A-F10 = _3`). This behavior was inherited from Madousai no Yuutsu, and it became more frequent in 4.34, which also uses the dummy when a re-pressed Alt/Win is released.
+
+The dummy is now a key that has no virtual key assigned (scan code 0x74). It types no character and changes neither the IME status nor the input language.
+
 ### 2026-12-16 4.34
 
 **Summary**
