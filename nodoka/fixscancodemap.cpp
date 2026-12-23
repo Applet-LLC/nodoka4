@@ -7,12 +7,14 @@
 #include <tchar.h>
 #include <tlhelp32.h>
 #include <process.h>
+#include <shellapi.h>
+#include <objbase.h>
 
 #pragma runtime_checks("", off)
 static DWORD WINAPI invokeFunc(InjectInfo *info)
 {
 	BOOL ret;
-	HANDLE hToken;
+	HANDLE hToken = NULL;
 	HMODULE hAdvapi32;
 	DWORD result = 0;
 
@@ -76,6 +78,7 @@ exit:
 
 	return result;
 }
+#ifndef _M_ARM64
 static int afterFunc(int arg)
 {
 	// dummy operation
@@ -84,7 +87,29 @@ static int afterFunc(int arg)
 	arg *= 710810; // non-sense operation
 	return arg;
 }
+#endif
 #pragma runtime_checks("", restore)
+
+// Size of the machine code of invokeFunc, or 0 if unknown.
+static SIZE_T getInvokeFuncSize()
+{
+#ifdef _M_ARM64
+	// The ARM64 compiler does not place afterFunc next to invokeFunc, so take the
+	// length from the unwind data.
+	DWORD64 imageBase = 0;
+	PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry((DWORD64)invokeFunc, &imageBase, NULL);
+	if (entry == NULL || imageBase + entry->BeginAddress != (DWORD64)invokeFunc)
+		return 0;
+	if (entry->Flag != 0) // packed unwind data
+		return (SIZE_T)entry->FunctionLength * 4;
+	// the low 18 bits of the .xdata record
+	return (SIZE_T)(*(const DWORD *)(imageBase + entry->UnwindData) & 0x3ffff) * 4;
+#else
+	ULONG_PTR invokeFuncAddr = (ULONG_PTR)invokeFunc;
+	ULONG_PTR afterFuncAddr = (ULONG_PTR)afterFunc;
+	return afterFuncAddr > invokeFuncAddr ? afterFuncAddr - invokeFuncAddr : 0;
+#endif
+}
 
 const DWORD FixScancodeMap::s_fixEntryNum = 4;
 const DWORD FixScancodeMap::s_fixEntry[] = {
@@ -211,7 +236,6 @@ bool FixScancodeMap::clean(WlInfo wl)
 int FixScancodeMap::injectThread(DWORD dwPID)
 {
 	int ret = 0;
-	DWORD err = 0;
 	BOOL wFlag;
 	WlInfo wi;
 
@@ -220,13 +244,20 @@ int FixScancodeMap::injectThread(DWORD dwPID)
 	wi.m_remoteInfo = NULL;
 	wi.m_hThread = NULL;
 
-	ULONG_PTR invokeFuncAddr = (ULONG_PTR)invokeFunc;
-	ULONG_PTR afterFuncAddr = (ULONG_PTR)afterFunc;
-	SIZE_T memSize = afterFuncAddr - invokeFuncAddr;
+	SIZE_T memSize = getInvokeFuncSize();
+
+	// Running broken code in winlogon.exe stops Windows, so give up if the size
+	// looks wrong (e.g. the functions were reordered, or called through a thunk).
+	if (memSize < 128 || memSize > 4096)
+	{
+		ret = YAMY_ERROR_INVALID_INJECTION_CODE;
+		goto exit;
+	}
 
 	if ((wi.m_hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, dwPID)) == NULL)
 	{
 		ret = YAMY_ERROR_ON_OPEN_WINLOGON_PROCESS;
+		m_lastError = GetLastError();
 		goto exit;
 	}
 
@@ -234,7 +265,7 @@ int FixScancodeMap::injectThread(DWORD dwPID)
 	if (wi.m_remoteMem == NULL)
 	{
 		ret = YAMY_ERROR_ON_VIRTUALALLOCEX;
-		err = GetLastError();
+		m_lastError = GetLastError();
 		goto exit;
 	}
 
@@ -242,14 +273,17 @@ int FixScancodeMap::injectThread(DWORD dwPID)
 	if (wFlag == FALSE)
 	{
 		ret = YAMY_ERROR_ON_WRITEPROCESSMEMORY;
+		m_lastError = GetLastError();
 		goto exit;
 	}
+	// ARM64 does not keep the instruction cache coherent with the written code
+	FlushInstructionCache(wi.m_hProcess, wi.m_remoteMem, memSize);
 
 	wi.m_remoteInfo = VirtualAllocEx(wi.m_hProcess, NULL, sizeof(m_info), MEM_COMMIT, PAGE_READWRITE);
 	if (wi.m_remoteInfo == NULL)
 	{
 		ret = YAMY_ERROR_ON_VIRTUALALLOCEX;
-		err = GetLastError();
+		m_lastError = GetLastError();
 		goto exit;
 	}
 
@@ -257,6 +291,7 @@ int FixScancodeMap::injectThread(DWORD dwPID)
 	if (wFlag == FALSE)
 	{
 		ret = YAMY_ERROR_ON_WRITEPROCESSMEMORY;
+		m_lastError = GetLastError();
 		goto exit;
 	}
 
@@ -265,6 +300,7 @@ int FixScancodeMap::injectThread(DWORD dwPID)
 	if (wi.m_hThread == NULL)
 	{
 		ret = YAMY_ERROR_ON_CREATEREMOTETHREAD;
+		m_lastError = GetLastError();
 		goto exit;
 	}
 
@@ -303,22 +339,17 @@ dirty_exit:
 	return ret;
 }
 
-int FixScancodeMap::update()
+int FixScancodeMap::inject()
 {
-	MINIMIZEDMETRICS mm;
-	int result = 0;
+	int result;
 
+	m_lastError = 0;
 	if (m_errorOnConstruct)
 	{
-		result = m_errorOnConstruct;
-		goto exit;
+		return m_errorOnConstruct;
 	}
 
 	m_wlTrash.erase(remove_if(m_wlTrash.begin(), m_wlTrash.end(), FixScancodeMap::clean), m_wlTrash.end());
-
-	memset(&mm, 0, sizeof(mm));
-	mm.cbSize = sizeof(mm);
-	SystemParametersInfo(SPI_GETMINIMIZEDMETRICS, sizeof(mm), &mm, 0);
 
 	result = injectThread(m_winlogonPid);
 	if (result == YAMY_ERROR_TIMEOUT_INJECTION)
@@ -331,6 +362,89 @@ int FixScancodeMap::update()
 		}
 	}
 
+	return result;
+}
+
+#ifdef _M_X64
+// ARM64 host only: let the native ARM64 helper do inject()
+int FixScancodeMap::runArm64Helper()
+{
+	m_lastError = 0;
+
+	// This process may be elevated, so run only the helper next to this exe.
+	_TCHAR path[GANA_MAX_PATH];
+	DWORD len = GetModuleFileName(NULL, path, NUMBER_OF(path));
+	if (len == 0 || len >= NUMBER_OF(path))
+	{
+		m_lastError = GetLastError();
+		return YAMY_ERROR_ON_RUN_ARM64_HELPER;
+	}
+	tstring helper = pathRemoveFileSpec(path) + _T("\\") + ARM64_HELPER_EXE;
+
+	// The helper has uiAccess, so CreateProcess() cannot be used.
+	SHELLEXECUTEINFO sei;
+	ZeroMemory(&sei, sizeof(sei));
+	sei.cbSize = sizeof(sei);
+	// NOASYNC: this thread has no message loop
+	sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+	sei.lpVerb = _T("open");
+	sei.lpFile = helper.c_str();
+	sei.lpParameters = ARM64_HELPER_ARG_UPDATE_SCANCODE_MAP;
+	sei.nShow = SW_HIDE;
+
+	HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+	BOOL started = ShellExecuteEx(&sei);
+	DWORD err = started ? 0 : GetLastError();
+	if (SUCCEEDED(hr))
+		CoUninitialize();
+
+	if (!started || sei.hProcess == NULL)
+	{
+		m_lastError = err;
+		return YAMY_ERROR_ON_RUN_ARM64_HELPER;
+	}
+
+	// inject() takes up to 10 seconds, when it times out twice
+	DWORD code = 0;
+	DWORD wait = WaitForSingleObject(sei.hProcess, 15000);
+	if (wait == WAIT_OBJECT_0)
+		GetExitCodeProcess(sei.hProcess, &code);
+	CloseHandle(sei.hProcess);
+
+	if (wait != WAIT_OBJECT_0)
+		return YAMY_ERROR_TIMEOUT_INJECTION;
+	if (!ARM64_HELPER_EXIT_IS_VALID(code))
+	{
+		m_lastError = code;
+		return YAMY_ERROR_ON_RUN_ARM64_HELPER;
+	}
+	m_lastError = ARM64_HELPER_EXIT_LASTERROR(code);
+	return ARM64_HELPER_EXIT_RESULT(code);
+}
+#endif
+
+int FixScancodeMap::update()
+{
+	MINIMIZEDMETRICS mm;
+	int result = 0;
+
+	if (m_errorOnConstruct)
+	{
+		result = m_errorOnConstruct;
+		goto exit;
+	}
+
+	memset(&mm, 0, sizeof(mm));
+	mm.cbSize = sizeof(mm);
+	SystemParametersInfo(SPI_GETMINIMIZEDMETRICS, sizeof(mm), &mm, 0);
+
+#ifdef _M_X64
+	if (isArm64Host())
+		result = runArm64Helper();
+	else
+#endif
+		result = inject();
+
 	mm.iArrange = ARW_HIDE;
 	SystemParametersInfo(SPI_SETMINIMIZEDMETRICS, sizeof(mm), &mm, 0);
 
@@ -340,10 +454,12 @@ exit:
 
 int FixScancodeMap::fix()
 {
-	ScancodeMap *origMap, *fixMap;
+	ScancodeMap *origMap = NULL, *fixMap = NULL;
 	DWORD origSize, fixSize;
 	bool ret;
 	int result = 0;
+
+	m_lastError = 0;
 
 	// save original Scancode Map
 	ret = m_pReg->read(_T("Scancode Map"), NULL, &origSize, NULL, 0);
@@ -515,6 +631,7 @@ int FixScancodeMap::init(HWND i_hwnd, UINT i_messageOnFail)
 FixScancodeMap::FixScancodeMap() : m_hwnd(NULL),
 								   m_messageOnFail(WM_NULL),
 								   m_errorOnConstruct(0),
+								   m_lastError(0),
 								   m_winlogonPid(0),
 								   m_regHKCU(HKEY_CURRENT_USER, _T("Keyboard Layout")),
 								   m_regHKLM(HKEY_LOCAL_MACHINE, _T("SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout")),

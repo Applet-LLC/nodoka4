@@ -8,6 +8,9 @@
 #include "nodoka.h"
 #include "hook.h"
 #include "windowstool.h"
+#ifdef NODOKA_HELPER_ARM64
+#include "fixscancodemap.h"
+#endif
 //#include <Msctf.h>
 #include "..\sirius_sdk\commonValues.h"
 
@@ -54,6 +57,17 @@ int APIENTRY _tWinMain(HINSTANCE hInstance,
 {
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(lpCmdLine);
+
+#ifdef NODOKA_HELPER_ARM64
+	// One-shot mode for nodoka64.exe -n (issue #39). Must come before the check
+	// below, because the resident helper is usually running.
+	if (_tcscmp(lpCmdLine, ARM64_HELPER_ARG_UPDATE_SCANCODE_MAP) == 0)
+	{
+		FixScancodeMap fixScancodeMap;
+		int result = fixScancodeMap.inject();
+		return (int)ARM64_HELPER_EXIT_CODE(result, fixScancodeMap.getLastError());
+	}
+#endif
 
 	MSG msg;
 
