@@ -45,6 +45,9 @@
 #include <vector>
 #include <Msctf.h>
 #include "..\sirius_sdk\commonValues.h"
+#include <intrin.h>   // __fastfail (diagnostic invalid-parameter handler)
+#include <dbghelp.h>  // MiniDumpWriteDump (diagnostic invalid-parameter handler)
+#pragma comment(lib, "dbghelp.lib")
 
 /// define
 #define ID_MENUITEM_reloadBegin _APS_NEXT_COMMAND_VALUE
@@ -2119,6 +2122,99 @@ static bool resolveAndSetNodokaIndexByName(const tstring &i_name)
 	return false;
 }
 
+// ---------------------------------------------------------------------------
+// DIAGNOSTIC BUILD ONLY (not for release): invalid-parameter handler.
+//
+// Issue #21 follow-up: 4.34 users report nodoka64.exe terminating with
+// exception 0xc0000409 at _invoke_watson, i.e. a CRT "secure" function got an
+// invalid argument while no invalid-parameter handler was installed. The
+// default behaviour gives no call site. This handler records the call stack
+// (module + RVA, resolvable with the matching PDB), then terminates exactly as
+// before (__fastfail(FAST_FAIL_INVALID_ARG) -> 0xc0000409), so behaviour is
+// unchanged apart from the log.
+//
+// Output: %TEMP%\nodoka_invalid_param_<pid>.log
+//   A minidump (nodoka_invalid_param_<pid>.dmp) is written only when the
+//   environment variable NODOKA_DIAG_DUMP=1 is set (a dump can contain typed
+//   text / clipboard data, so it is opt-in).
+// Only Win32 APIs are used inside the handler: the CRT printf family could
+// re-enter the invalid-parameter path.
+// ---------------------------------------------------------------------------
+static void diagAppend(HANDLE i_file, const char *i_text)
+{
+	DWORD written = 0;
+	WriteFile(i_file, i_text, (DWORD)lstrlenA(i_text), &written, NULL);
+}
+
+static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *, const wchar_t *, unsigned int, uintptr_t)
+{
+	static volatile LONG entered = 0;
+	if (InterlockedExchange(&entered, 1) != 0)
+		__fastfail(FAST_FAIL_INVALID_ARG);
+
+	WCHAR dir[MAX_PATH] = L"";
+	DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
+	if (n == 0 || n >= MAX_PATH)
+		lstrcpyW(dir, L".");
+	WCHAR base[MAX_PATH + 64];
+	wsprintfW(base, L"%s\\nodoka_invalid_param_%lu", dir, GetCurrentProcessId());
+
+	WCHAR logPath[MAX_PATH + 80];
+	wsprintfW(logPath, L"%s.log", base);
+	HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (f != INVALID_HANDLE_VALUE)
+	{
+		char line[1024];
+		SYSTEMTIME st;
+		GetLocalTime(&st);
+		wsprintfA(line, "nodoka diagnostic: invalid parameter at %04d-%02d-%02d %02d:%02d:%02d pid=%lu tid=%lu\r\n",
+				  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+				  GetCurrentProcessId(), GetCurrentThreadId());
+		diagAppend(f, line);
+
+		void *frames[48];
+		// resolved at run time: the declaration depends on _WIN32_WINNT
+		typedef USHORT(WINAPI * CaptureStackFn)(ULONG, ULONG, PVOID *, PULONG);
+		CaptureStackFn captureStack = (CaptureStackFn)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "RtlCaptureStackBackTrace");
+		USHORT count = captureStack ? captureStack(1, 48, frames, NULL) : 0;
+		for (USHORT i = 0; i < count; ++i)
+		{
+			HMODULE mod = NULL;
+			WCHAR modPath[MAX_PATH] = L"?";
+			if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+								   (LPCWSTR)frames[i], &mod) && mod)
+				GetModuleFileNameW(mod, modPath, MAX_PATH);
+			const WCHAR *name = modPath;
+			for (const WCHAR *c = modPath; *c; ++c)
+				if (*c == L'\\' || *c == L'/')
+					name = c + 1;
+			char nameA[MAX_PATH] = "?";
+			WideCharToMultiByte(CP_UTF8, 0, name, -1, nameA, sizeof(nameA), NULL, NULL);
+			wsprintfA(line, "#%02u %s+0x%lx\r\n", (unsigned)i, nameA,
+					  (unsigned long)((ULONG_PTR)frames[i] - (ULONG_PTR)mod));
+			diagAppend(f, line);
+		}
+		CloseHandle(f);
+	}
+
+	WCHAR flag[8] = L"";
+	if (GetEnvironmentVariableW(L"NODOKA_DIAG_DUMP", flag, 8) && flag[0] == L'1')
+	{
+		WCHAR dmpPath[MAX_PATH + 80];
+		wsprintfW(dmpPath, L"%s.dmp", base);
+		HANDLE d = CreateFileW(dmpPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (d != INVALID_HANDLE_VALUE)
+		{
+			MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), d,
+							  (MINIDUMP_TYPE)(MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory),
+							  NULL, NULL, NULL);
+			CloseHandle(d);
+		}
+	}
+
+	__fastfail(FAST_FAIL_INVALID_ARG);
+}
+
 /// main
 int WINAPI _tWinMain(HINSTANCE i_hInstance,
 					 HINSTANCE i_hPrevInstance,
@@ -2129,6 +2225,10 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance,
 	namespace po = boost::program_options;
 
 	g_hInst = i_hInstance;
+
+	// DIAGNOSTIC BUILD ONLY: see diagInvalidParameterHandler()
+	_set_invalid_parameter_handler(diagInvalidParameterHandler);
+	OutputDebugString(_T("nodoka diag build: invalid parameter handler installed\n"));
 
 #if defined(NODOKA_DEBUG_CONFIRM_LAUNCH) && defined(_WIN64)
 	if (MessageBox(NULL,
