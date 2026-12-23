@@ -1775,7 +1775,14 @@ void Engine::injectInputOut(KEYBOARD_INPUT_DATA *i_kid)
 				kid.ki.dwExtraInfo = 0x100; // rawinput hook do not loop
 			}
 
-			SendInput(1, &kid, sizeof(kid));
+			if (SendInput(1, &kid, sizeof(kid)) != 1 && m_keyboard_hook == 1)
+			{
+				DWORD err = GetLastError();
+				Acquire a(&m_log, 1);
+				m_log << _T("* SendInput failed, scan=0x") << std::hex << kid.ki.wScan
+					  << _T(" flags=0x") << kid.ki.dwFlags << std::dec
+					  << _T(" err=") << err << std::endl;
+			}
 		}
 	}
 	return;
@@ -1963,6 +1970,51 @@ void Engine::syncModifiersFromGetAsyncKeyState()
 		if (m_currentKeyPressCount > 0)
 			--m_currentKeyPressCount;
 	}
+}
+
+// LL hook mode only (issue #38). i_kid is the physical key-up of a key nodoka
+// has no key-down of. If the key-down did not pass through our LL hook (e.g.
+// the hook timed out), Win32 got it directly, but the hook suppresses this
+// key-up, and generateKeyEvent() sends none because the key is "already
+// released" for nodoka: the modifier would stay down on Win32 (Win-R, then E
+// acts as Win-E). So if Win32 has the modifier down, send its key-up here.
+// i_key is the key of i_kid, or NULL if the keyboard does not define it.
+void Engine::releaseModifierLeakedToWin32(const KEYBOARD_INPUT_DATA &i_kid, const Key *i_key)
+{
+	// the device driver mode and the raw input mode are not affected
+	if (m_keyboard_hook != 1)
+		return;
+
+	// nodoka itself holds it down, e.g. for another key assigned to it
+	if (i_key && i_key->m_isPressedOnWin32)
+		return;
+
+	if (i_kid.Flags & KEYBOARD_INPUT_DATA::E1)
+		return;
+
+	USHORT e0 = i_kid.Flags & KEYBOARD_INPUT_DATA::E0;
+	int vk = 0;
+	switch (i_kid.MakeCode)
+	{
+	case 0x2A: vk = e0 ? 0 : VK_LSHIFT; break;
+	case 0x36: vk = VK_RSHIFT; e0 = 0; break; // the LL hook may report it with E0
+	case 0x1D: vk = e0 ? VK_RCONTROL : VK_LCONTROL; break;
+	case 0x38: vk = e0 ? VK_RMENU : VK_LMENU; break;
+	case 0x5B: vk = e0 ? VK_LWIN : 0; break;
+	case 0x5C: vk = e0 ? VK_RWIN : 0; break;
+	}
+	if (!vk || !(GetAsyncKeyState(vk) & 0x8000))
+		return;
+
+	{
+		Acquire a(&m_log, 1);
+		m_log << _T("* key-up without key-down, but Win32 has it down: sending Key-Up, vk=")
+			  << vk << std::endl;
+	}
+	KEYBOARD_INPUT_DATA kid = {0, 0, 0, 0, 0};
+	kid.MakeCode = i_kid.MakeCode;
+	kid.Flags = KEYBOARD_INPUT_DATA::BREAK | e0;
+	injectInputOut(&kid);
 }
 
 // Clear stuck modifiers after inactivity timeout.
@@ -3337,6 +3389,11 @@ void Engine::keyboardHandler()
 
 		// press the key and update counter
 		bool volatile isPhysicallyPressed = !(key.getScanCodes()[0].m_flags & ScanCode::BREAK);
+		// issue #38 (LL hook mode only). A replayed event was already counted
+		// when it first came, so its key-up says nothing about a lost key-down.
+		if (m_keyboard_hook == 1 && !isPhysicallyPressed && !isSmReinjected &&
+			!(c.m_mkey.m_key && c.m_mkey.m_key->m_isPressed))
+			releaseModifierLeakedToWin32(kid, c.m_mkey.m_key);
 		if (c.m_mkey.m_key)
 		{
 			if (!c.m_mkey.m_key->m_isPressed && isPhysicallyPressed)

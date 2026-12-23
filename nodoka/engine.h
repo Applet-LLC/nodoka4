@@ -609,6 +609,10 @@ private:
 	/// sync modifier state with physical keys (fixes stuck modifiers)
 	void syncModifiersFromGetAsyncKeyState();
 
+	/// LL hook mode only: release a modifier whose key-down reached Win32
+	/// without passing through nodoka (issue #38)
+	void releaseModifierLeakedToWin32(const KEYBOARD_INPUT_DATA &i_kid, const Key *i_key);
+
 	/// clear stuck modifiers after inactivity timeout (ModifierAutoClear)
 	void modifierAutoClear();
 
