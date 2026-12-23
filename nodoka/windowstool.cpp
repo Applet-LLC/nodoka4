@@ -660,3 +660,15 @@ BOOL checkWindowsVersion(DWORD i_major, DWORD i_minor)
 	// Perform the test.
 	return VerifyVersionInfo(&osvi, VER_MAJORVERSION | VER_MINORVERSION, conditionMask);
 }
+
+// is the native machine of this Windows ARM64 ? (also true in an emulated process)
+bool isArm64Host()
+{
+	typedef BOOL(WINAPI * IsWow64Process2Fn)(HANDLE, USHORT *, USHORT *);
+	HMODULE k32 = GetModuleHandle(L"kernel32.dll");
+	IsWow64Process2Fn fn = k32 ? (IsWow64Process2Fn)GetProcAddress(k32, "IsWow64Process2") : NULL;
+	if (!fn)
+		return false;
+	USHORT processMachine = 0, nativeMachine = 0;
+	return fn(GetCurrentProcess(), &processMachine, &nativeMachine) && nativeMachine == IMAGE_FILE_MACHINE_ARM64;
+}

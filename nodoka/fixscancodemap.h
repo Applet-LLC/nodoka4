@@ -31,6 +31,22 @@ typedef struct
 	FpCloseHandle pCloseHandle;
 } InjectInfo;
 
+// On an ARM64 host, x64 nodoka cannot create a thread in the ARM64 winlogon.exe
+// (issue #39). It runs nodoka_helper_arm64.exe with this argument instead, and
+// the helper does only the injection and exits.
+#define ARM64_HELPER_EXE _T("nodoka_helper_arm64.exe")
+#define ARM64_HELPER_ARG_UPDATE_SCANCODE_MAP _T("-updateScancodeMap")
+
+// Exit code of the helper: marker (4bit), YAMY_ERROR_* (12bit), GetLastError() (16bit).
+// The marker tells it from the exit code of a helper that crashed, or that is
+// too old to know the argument.
+#define ARM64_HELPER_EXIT_MARKER 0x50000000
+#define ARM64_HELPER_EXIT_CODE(i_result, i_lastError) \
+	(ARM64_HELPER_EXIT_MARKER | (((DWORD)(i_result) & 0xfff) << 16) | ((DWORD)(i_lastError) & 0xffff))
+#define ARM64_HELPER_EXIT_IS_VALID(i_code) (((i_code) & 0xf0000000) == ARM64_HELPER_EXIT_MARKER)
+#define ARM64_HELPER_EXIT_RESULT(i_code) (((i_code) >> 16) & 0xfff)
+#define ARM64_HELPER_EXIT_LASTERROR(i_code) ((i_code) & 0xffff)
+
 class FixScancodeMap
 {
 private:
@@ -58,6 +74,7 @@ private:
 	HWND m_hwnd;
 	UINT m_messageOnFail;
 	int m_errorOnConstruct;
+	DWORD m_lastError; // GetLastError() of the last failure, only for the log
 	DWORD m_winlogonPid;
 	std::list<WlInfo> m_wlTrash;
 	InjectInfo m_info;
@@ -75,6 +92,9 @@ private:
 	DWORD getWinLogonPid();
 	static bool clean(WlInfo wl);
 	int injectThread(DWORD dwPID);
+#ifdef _M_X64
+	int runArm64Helper();
+#endif
 	int update();
 	int fix();
 	int restore();
@@ -86,4 +106,9 @@ public:
 
 	int init(HWND i_hwnd, UINT i_messageOnFail);
 	int escape(bool i_escape);
+
+	/// make winlogon.exe reload Scancode Map. winlogon.exe must be of the same
+	/// architecture as this process.
+	int inject();
+	DWORD getLastError() const { return m_lastError; }
 };

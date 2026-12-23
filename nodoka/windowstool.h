@@ -209,6 +209,9 @@ BOOL IsWow64MessageLocal();
 // check Windows version i_major.i_minor or later
 BOOL checkWindowsVersion(DWORD i_major, DWORD i_minor);
 
+/// is the native machine of this Windows ARM64 ? (also true in an emulated process)
+bool isArm64Host();
+
 // for def option DesktopView
 #ifndef LVM_FIRST
 #define LVM_FIRST 0x1000 // ListView messages

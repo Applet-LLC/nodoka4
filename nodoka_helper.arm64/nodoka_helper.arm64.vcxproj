@@ -111,11 +111,14 @@
   <ItemGroup>
     <ClCompile Include="..\nodoka_helper\nodoka_helper.cpp" />
     <ClCompile Include="..\nodoka_helper\stdafx.cpp" />
+    <ClCompile Include="..\nodoka\fixscancodemap.cpp" />
+    <ClCompile Include="..\nodoka\registry.cpp" />
     <ClCompile Include="..\nodoka\stringtool.cpp" />
     <ClCompile Include="..\nodoka\windowstool.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\sirius_sdk\commonValues.h" />
+    <ClInclude Include="..\nodoka\fixscancodemap.h" />
     <ClInclude Include="..\nodoka\hook.h" />
     <ClInclude Include="..\nodoka\nodoka.h" />
     <ClInclude Include="..\nodoka_helper\nodoka_helper.h" />

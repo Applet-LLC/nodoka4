@@ -759,7 +759,10 @@ private:
 				if (i_lParam)
 				{
 					int ret;
-					This->m_log << _T("escape NLS keys done code=") << i_wParam << std::endl;
+					This->m_log << _T("escape NLS keys done code=") << i_wParam;
+					if (i_wParam != YAMY_SUCCESS)
+						This->m_log << _T(" lastError=") << This->m_fixScancodeMap.getLastError();
+					This->m_log << std::endl;
 					switch (i_wParam)
 					{
 					case YAMY_SUCCESS:
@@ -780,7 +783,10 @@ private:
 				}
 				else
 				{
-					This->m_log << _T("restore NLS keys done with code=") << i_wParam << std::endl;
+					This->m_log << _T("restore NLS keys done with code=") << i_wParam;
+					if (i_wParam != YAMY_SUCCESS)
+						This->m_log << _T(" lastError=") << This->m_fixScancodeMap.getLastError();
+					This->m_log << std::endl;
 				}
 				return 0;
 				break;
@@ -1862,18 +1868,6 @@ void exit_nodoka_x86()
 {
 	HWND hWnd = FindWindow(L"nodoka_helper", NULL);
 	SendMessage(hWnd, WM_CLOSE, 0, 0);
-}
-
-// true when this (emulated) x64 nodoka runs on a native ARM64 Windows
-static bool isArm64Host()
-{
-	typedef BOOL(WINAPI * IsWow64Process2Fn)(HANDLE, USHORT *, USHORT *);
-	HMODULE k32 = GetModuleHandle(L"kernel32.dll");
-	IsWow64Process2Fn fn = k32 ? (IsWow64Process2Fn)GetProcAddress(k32, "IsWow64Process2") : NULL;
-	if (!fn)
-		return false;
-	USHORT processMachine = 0, nativeMachine = 0;
-	return fn(GetCurrentProcess(), &processMachine, &nativeMachine) && nativeMachine == IMAGE_FILE_MACHINE_ARM64;
 }
 
 // nodoka ARM64 dll load, hook (ARM64 host only)
