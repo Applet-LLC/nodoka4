@@ -107,7 +107,7 @@ public:
 		SUPPRESS_MS = 250,
 		STABLE_MS = 150,
 		OBSERVE_INTERVAL_MS = 100,
-		RECENT_INPUT_MS = 600, ///< keep reading for this time after an input
+		RECENT_INPUT_MS = 600, ///< keep reading for this time after an input or a nodoka function
 		MAX_ENTRIES = 256
 	};
 
@@ -140,6 +140,8 @@ private:
 	LONGLONG m_enteredAt;
 	bool m_isAway;			   // the shell etc. is in the foreground for a while
 	LONG m_changesAtEnter;
+	LONG m_changesSeen;
+	LONGLONG m_watchUntil; // keep reading after a nodoka function changed the IME
 	LONG m_imeKeysAtEnter;
 	ImeMemoryState m_want; // the state to restore, known only while it is wanted
 	bool m_isRestoring;
@@ -159,7 +161,7 @@ private:
 	void startRestore(LONGLONG i_dueAt);
 	void restore(LONGLONG i_now);
 	void settle(const ImeMemoryState &i_state, LONGLONG i_now);
-	bool shouldObserve();
+	bool shouldObserve(LONGLONG i_now);
 	void observe(LONGLONG i_now);
 	void remember(const ImeMemoryState &i_state, LONGLONG i_now);
 };

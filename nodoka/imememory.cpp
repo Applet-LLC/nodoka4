@@ -39,6 +39,8 @@ void ImeModeMemory::leave()
 	m_enteredAt = 0;
 	m_isAway = false;
 	m_changesAtEnter = 0;
+	m_changesSeen = 0;
+	m_watchUntil = 0;
 	m_imeKeysAtEnter = 0;
 	m_want = ImeMemoryState();
 	m_isRestoring = false;
@@ -96,7 +98,14 @@ void ImeModeMemory::tick(ImeMemoryMode i_mode, bool i_isActive)
 		m_mustRead = true;
 		return;
 	}
-	if (m_want.m_isKnown && m_port->getChangeCount() != m_changesAtEnter)
+	const LONG changes = m_port->getChangeCount();
+	if (changes != m_changesSeen)
+	{
+		// The key of such a function is not sent to Windows, so getInputAge() does not show it.
+		m_changesSeen = changes;
+		m_watchUntil = now + RECENT_INPUT_MS;
+	}
+	if (m_want.m_isKnown && changes != m_changesAtEnter)
 	{
 		// a nodoka function was used to change the IME: it wins. What differs from the
 		// state before it is the user's choice.
@@ -111,7 +120,7 @@ void ImeModeMemory::tick(ImeMemoryMode i_mode, bool i_isActive)
 		if (m_dueAt <= now)
 			restore(now);
 	}
-	else if (m_suppressUntil <= now && OBSERVE_INTERVAL_MS <= now - m_lastReadAt && shouldObserve())
+	else if (m_suppressUntil <= now && OBSERVE_INTERVAL_MS <= now - m_lastReadAt && shouldObserve(now))
 		observe(now);
 }
 
@@ -131,7 +140,7 @@ void ImeModeMemory::enter(const ImeMemoryTarget &i_target, LONGLONG i_now)
 	m_hasContext = true;
 	m_context = i_target;
 	m_enteredAt = i_now;
-	m_changesAtEnter = m_port->getChangeCount();
+	m_changesAtEnter = m_changesSeen = m_port->getChangeCount();
 	m_imeKeysAtEnter = m_port->getImeKeyCount();
 	m_lastReadAt = i_now - OBSERVE_INTERVAL_MS;
 	m_mustRead = true;
@@ -223,11 +232,11 @@ void ImeModeMemory::settle(const ImeMemoryState &i_state, LONGLONG i_now)
 		remember(i_state, i_now);
 }
 
-// Reading sends messages to the application, so do it only after an input or until the
-// state is decided.
-bool ImeModeMemory::shouldObserve()
+// Reading sends messages to the application, so do it only after an input, after a nodoka
+// function that changes the IME, or until the state is decided.
+bool ImeModeMemory::shouldObserve(LONGLONG i_now)
 {
-	return m_mustRead ||
+	return m_mustRead || i_now < m_watchUntil ||
 		   (m_candidate.m_isKnown && !(m_settled.m_isKnown && m_settled.isSame(m_candidate))) ||
 		   m_port->getInputAge() < RECENT_INPUT_MS;
 }
