@@ -6,6 +6,7 @@
 #include "engine.h"
 #include "errormessage.h"
 #include "hook.h"
+#include "hookpipe.h"
 #include "nodoka.h"
 #include "nodokarc.h"
 #include "misc.h"
@@ -2998,21 +2999,50 @@ void Engine::funcSetImeString(FunctionParam *i_param, const StrExprArg &i_data)
 		return;
 	if (m_hwndFocus)
 	{
+		const HWND hwnd = m_hwndFocus;
+		const tstring text = i_data.eval();
+		if (text.empty())
+			return;
+		if (HOOK_PIPE_MAX_CHARS < text.size())
+		{
+			Acquire a(&m_log, 0);
+			m_log << _T("&SetImeString: the text is too long.") << std::endl;
+			return;
+		}
+		// Do not wait again and again while the key is held down.
+		if (hwnd == m_hookPipeFailedHwnd && GetTickCount() - m_hookPipeFailedTick < 3000)
+			return;
+
+		DWORD pid = 0;
+		GetWindowThreadProcessId(hwnd, &pid);
+		const DWORD size = static_cast<DWORD>(text.size() * sizeof(_TCHAR));
 		UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
 			addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
 		m_imeActivity.beginTemporary(); // the hook DLL may switch the IME for a moment
-		PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeString, i_data.eval().size() * sizeof(_TCHAR));
 
-		DWORD len = 0;
-		DWORD error;
-		DisconnectNamedPipe(m_hookPipe);
-		ConnectNamedPipe(m_hookPipe, NULL);
-		error = WriteFile(m_hookPipe, i_data.eval().c_str(),
-						  (DWORD)(i_data.eval().size() * sizeof(_TCHAR)),
-						  &len, NULL);
+		// The application may have no hook DLL or may be hung, so the wait is
+		// limited. m_cs is released meanwhile, as &Wait does.
+		m_isSynchronizing = true;
+		m_cs.release();
+		bool isSent = false;
+		{
+			HookPipeSender sender(m_hookPipe);
+			// listen first: the application may be faster than this thread
+			isSent = sender.listen() &&
+					 PostMessage(hwnd, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeString, size) &&
+					 sender.send(text.c_str(), size, pid, HOOK_PIPE_TIMEOUT_MS);
+		}
+		m_cs.acquire();
+		m_isSynchronizing = false;
 
-		//FlushFileBuffers(m_hookPipe);
 		m_imeActivity.endTemporary();
+		m_hookPipeFailedHwnd = isSent ? NULL : hwnd;
+		m_hookPipeFailedTick = GetTickCount();
+		if (!isSent)
+		{
+			Acquire a(&m_log, 0);
+			m_log << _T("&SetImeString: the application did not receive the text.") << std::endl;
+		}
 	}
 
 #else

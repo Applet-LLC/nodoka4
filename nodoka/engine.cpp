@@ -4999,8 +4999,10 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	// create event for sync
 	CHECK_TRUE(m_eSync = CreateEvent(NULL, FALSE, FALSE, NULL));
 	// create named pipe for &SetImeString
+	m_hookPipeFailedHwnd = NULL;
+	m_hookPipeFailedTick = 0;
 	m_hookPipe = CreateNamedPipe(addSessionId(HOOK_PIPE_NAME).c_str(),
-								 PIPE_ACCESS_OUTBOUND,
+								 PIPE_ACCESS_OUTBOUND | FILE_FLAG_OVERLAPPED,
 								 PIPE_TYPE_BYTE, 1,
 								 0, 0, 0, NULL);
 

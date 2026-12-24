@@ -262,6 +262,8 @@ private:
 						  sizeof(NODOKA2_EVENT) * (NODOKA2_BATCH_MAX - 1)];
 	} m_v2Out;			  /** GET_EVENTS のバッチ受信バッファ */
 	HANDLE m_hookPipe;	/// named pipe for &SetImeString
+	HWND m_hookPipeFailedHwnd;  /// the window that did not fetch the text
+	DWORD m_hookPipeFailedTick; /// and when (GetTickCount())
 	HMODULE m_sts4nodoka; /// DLL module for ThumbSense
 	HMODULE m_cts4nodoka; /// DLL module for ThumbSense
 	HMODULE m_ats4nodoka; /// DLL module for ThumbSense
