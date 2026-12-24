@@ -4380,6 +4380,10 @@ def option UnitID = K2 ExtraInfo 0x56780000</p>
 			  <p><font face="ＭＳ Ｐゴシック">IME を経由して </font> <code><em>
 				<font face="ＭＳ Ｐゴシック">text</font></em></code><font face="ＭＳ Ｐゴシック"> <a href="#string">
 				文字列</a> を入力します。 実際の動作については、使用されているIMEによって挙動は異なります。</font></p>
+			  <p>長さは4096文字までです。アプリが0.5秒以内に文字列を受け取らないときは、入力をあきらめ、ログウィンドウに表示します。「のどか」のDLLが読み込まれないアプリでは入力できません。</p>
+			  <p>ウィンドウやIMEを切り替えた直後にうまく入力されないときは、次のように <a href="#function_Wait">&amp;Wait</a> で少し待ってから入力してください。待っている間は、キーを入力できません。</p>
+			  <p class="sample">
+			  <font face="ＭＳ ゴシック">key C-F8 = &amp;Wait(200) &amp;SetImeString("おはようございます")</font></p>
 			</div>
 			
 		    <dt class="h3"><a name="function_ShellExecute"><code>

@@ -190,6 +190,10 @@ When Alt/Win is released for an action, Nodoka presses and releases a dummy key 
 
 The dummy is now a key that has no virtual key assigned (scan code 0x74). It types no character and changes neither the IME status nor the input language.
 
+#### (5) Fixed bugs in `&SetImeString`
+
+The receiving application could crash, because the text was written beyond the allocated memory. Also, Nodoka could stop and block all key input when the application did not receive the text. Nodoka now gives up after 0.5 second.
+
 ### 2026-12-16 4.34
 
 **Summary**
