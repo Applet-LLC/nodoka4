@@ -36,13 +36,13 @@ ImeModeMemory::ImeModeMemory(ImeMemoryPort *i_port)
 void ImeModeMemory::leave()
 {
 	m_hasContext = false;
+	m_enteredAt = 0;
 	m_isAway = false;
 	m_changesAtEnter = 0;
 	m_imeKeysAtEnter = 0;
 	m_want = ImeMemoryState();
 	m_isRestoring = false;
 	m_attempt = 0;
-	m_wasMatched = false;
 	m_wasMatchedLate = false;
 	m_matchedLateAt = 0;
 	m_dueAt = 0;
@@ -130,6 +130,7 @@ void ImeModeMemory::enter(const ImeMemoryTarget &i_target, LONGLONG i_now)
 	leave();
 	m_hasContext = true;
 	m_context = i_target;
+	m_enteredAt = i_now;
 	m_changesAtEnter = m_port->getChangeCount();
 	m_imeKeysAtEnter = m_port->getImeKeyCount();
 	m_lastReadAt = i_now - OBSERVE_INTERVAL_MS;
@@ -150,7 +151,6 @@ void ImeModeMemory::startRestore(LONGLONG i_dueAt)
 {
 	m_isRestoring = true;
 	m_attempt = 0;
-	m_wasMatched = false;
 	m_wasMatchedLate = false;
 	m_dueAt = i_dueAt;
 }
@@ -162,13 +162,15 @@ void ImeModeMemory::restore(LONGLONG i_now)
 	bool isWritten = false;
 	if (state.m_isKnown && !state.isSame(want))
 	{
-		// The state was right before, and now it is not: either the user changed it, or the
-		// state of the previous window was copied. The copy comes between the first and the
-		// second check, and the user may be typing or still releasing Alt+Tab then, so only
-		// a key that may switch the IME counts there. After the second check any input does.
-		if ((m_wasMatched && m_port->getImeKeyCount() != m_imeKeysAtEnter) ||
+		// Either the user changed the state, or the state of the previous window was copied.
+		// Once a key that may switch the IME has been pressed in this window, never write: it
+		// does not matter whether the state was right before, because the first check often
+		// reads a stale value. Until the second check nothing else counts, as the user may be
+		// typing or still releasing Alt+Tab. After it any input does.
+		if (m_port->getImeKeyCount() != m_imeKeysAtEnter ||
 			(m_wasMatchedLate && m_port->getInputAge() <= i_now - m_matchedLateAt))
 		{
+			m_port->log(ImeMemoryPort::Event_leftToUser, m_context, state, i_now - m_enteredAt);
 			settle(want, i_now);
 			m_suppressUntil = 0; // start to observe at once
 			m_mustRead = true;
@@ -181,19 +183,20 @@ void ImeModeMemory::restore(LONGLONG i_now)
 	if (state.m_isKnown && state.isSame(want))
 	{
 		if (isWritten)
-			m_port->log(ImeMemoryPort::Event_restored, m_context, state);
+			m_port->log(ImeMemoryPort::Event_restored, m_context, state, i_now - m_enteredAt);
 		if (CONFIRM_ATTEMPT <= m_attempt)
 		{
 			settle(state, i_now);
 			return;
 		}
-		m_wasMatched = true;
 		if (0 < m_attempt && !m_wasMatchedLate)
 		{
 			m_wasMatchedLate = true;
 			m_matchedLateAt = i_now;
 		}
 	}
+	else if (isWritten)
+		m_port->log(ImeMemoryPort::Event_written, m_context, want, i_now - m_enteredAt);
 
 	if (++m_attempt < RESTORE_ATTEMPTS)
 	{
@@ -204,7 +207,7 @@ void ImeModeMemory::restore(LONGLONG i_now)
 	m_isRestoring = false;
 	if (!state.m_isKnown)
 		return; // m_want is left: the restore starts again when the window becomes readable
-	m_port->log(ImeMemoryPort::Event_gaveUp, m_context, state);
+	m_port->log(ImeMemoryPort::Event_gaveUp, m_context, state, i_now - m_enteredAt);
 	settle(state, i_now); // m_carry is not changed, so that the state does not spread
 }
 
@@ -265,7 +268,7 @@ void ImeModeMemory::observe(LONGLONG i_now)
 		m_carry = state;
 	else
 		return;
-	m_port->log(ImeMemoryPort::Event_remembered, m_context, state);
+	m_port->log(ImeMemoryPort::Event_remembered, m_context, state, i_now - m_enteredAt);
 }
 
 void ImeModeMemory::remember(const ImeMemoryState &i_state, LONGLONG i_now)

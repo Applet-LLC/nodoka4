@@ -501,17 +501,25 @@ public:
 	ImeMemoryEnginePort(const ImeMemoryActivity *i_activity, tomsgstream &i_log)
 		: ImeMemoryWin32Port(i_activity), m_log(i_log) {}
 
-	void log(Event i_event, const ImeMemoryTarget &i_target, const ImeMemoryState &i_state)
+	void log(Event i_event, const ImeMemoryTarget &i_target, const ImeMemoryState &i_state, LONGLONG i_elapsed)
 	{
+		const _TCHAR *event = _T("");
+		switch (i_event)
+		{
+		case Event_restored: event = _T("restored"); break;
+		case Event_written: event = _T("wrote, not in effect yet"); break;
+		case Event_leftToUser: event = _T("changed by the user, left as is"); break;
+		case Event_gaveUp: event = _T("could not restore, accepted"); break;
+		case Event_remembered: event = _T("remembered"); break;
+		}
 		Acquire a(&m_log, 1);
-		m_log << _T("* ImeMemory: ")
-			  << (i_event == Event_restored ? _T("restored") : i_event == Event_remembered ? _T("remembered") : _T("could not restore, accepted"))
+		m_log << _T("* ImeMemory: ") << event
 			  << _T(" hwnd=0x") << std::hex << reinterpret_cast<DWORD_PTR>(i_target.m_hwnd);
 		if (i_state.m_isOpen)
 			m_log << _T(" ON mode=0x") << i_state.m_mode;
 		else
 			m_log << _T(" OFF");
-		m_log << std::dec << std::endl;
+		m_log << std::dec << _T(" +") << i_elapsed << _T("ms") << std::endl;
 	}
 };
 

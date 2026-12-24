@@ -78,11 +78,14 @@ public:
 
 	enum Event
 	{
-		Event_restored,	 ///< i_state was restored
-		Event_gaveUp,	 ///< the state could not be restored; i_state is accepted
-		Event_remembered ///< i_state, chosen by the user, was remembered
+		Event_restored,	  ///< i_state was restored
+		Event_written,	  ///< i_state was written, but has not taken effect yet
+		Event_leftToUser, ///< the restore was stopped at i_state, because the user changed the IME
+		Event_gaveUp,	  ///< the state could not be restored; i_state is accepted
+		Event_remembered  ///< i_state, chosen by the user, was remembered
 	};
-	virtual void log(Event i_event, const ImeMemoryTarget &i_target, const ImeMemoryState &i_state) = 0;
+	/// i_elapsed: [ms] since the window came to the foreground
+	virtual void log(Event i_event, const ImeMemoryTarget &i_target, const ImeMemoryState &i_state, LONGLONG i_elapsed) = 0;
 };
 
 /** remembers and restores the IME state when the foreground window changes.
@@ -91,6 +94,7 @@ public:
 	  window is copied 90 to 170 ms after the switch. So the state is checked 60, 180 and
 	  430 ms after the switch even if it is already right, and once more at 930 ms if not.
 	- If it still differs, the state of the window is accepted.
+	- After a key that may switch the IME was pressed in the window, nothing is written.
 	- Changes within 250 ms after a restore are not taken as the user's.
 	- A state that lasts 150 ms is remembered as the user's choice. */
 class ImeModeMemory
@@ -133,14 +137,14 @@ private:
 
 	bool m_hasContext;
 	ImeMemoryTarget m_context; // the current window
+	LONGLONG m_enteredAt;
 	bool m_isAway;			   // the shell etc. is in the foreground for a while
 	LONG m_changesAtEnter;
 	LONG m_imeKeysAtEnter;
 	ImeMemoryState m_want; // the state to restore, known only while it is wanted
 	bool m_isRestoring;
 	int m_attempt;
-	bool m_wasMatched;	  // the wanted state was seen in this restore
-	bool m_wasMatchedLate; // the same, at the second check or later
+	bool m_wasMatchedLate; // the wanted state was seen at the second check or later
 	LONGLONG m_matchedLateAt;
 	LONGLONG m_dueAt;
 	LONGLONG m_suppressUntil;
