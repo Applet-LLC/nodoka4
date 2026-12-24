@@ -247,7 +247,7 @@ bool Engine::checkTextSelection()
 			{
 				m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
 				TCHAR detail[160];
-				_stprintf_s(detail, _T("class=%s start=%lu end=%lu"), cls, (unsigned long)start, (unsigned long)end);
+				_sntprintf_s(detail, NUMBER_OF(detail), _TRUNCATE, _T("class=%s start=%lu end=%lu"), cls, (unsigned long)start, (unsigned long)end);
 				logTextSelection(m_log, hwnd, _T("EM_GETSEL"), hasSelection, detail);
 
 				// keep the async cache aligned so a later fallback (focus moves to a non-Edit
@@ -296,9 +296,93 @@ bool Engine::checkTextSelection()
 
 	m_currentLock.on(Modifier::Type_TextSelected, hasSelection);
 	TCHAR detail[160];
-	_stprintf_s(detail, _T("class=%s (UIA cache)"), cls);
+	_sntprintf_s(detail, NUMBER_OF(detail), _TRUNCATE, _T("class=%s (UIA cache)"), cls);
 	logTextSelection(m_log, hwnd, _T("UIA"), hasSelection, detail);
 	return hasSelection;
+}
+
+// One UI Automation query for the SEL- worker. Plain pointers and buffers only (no C++
+// objects with destructors), so that uiaQuerySelectionSeh() can wrap it in __try/__except.
+static void uiaQuerySelectionBody(IUIAutomation *uia, HWND hwnd, bool *o_hasSelection,
+								  const _TCHAR **o_stage, TCHAR *o_detail, size_t i_detailLen)
+{
+	// Prefer the element that actually has keyboard focus (works across processes and for
+	// Chromium/Office/Electron, whose HWND root element has no TextPattern); fall back to
+	// the element for the focus HWND.
+	IUIAutomationElement *element = NULL;
+	HRESULT hrElem = uia->GetFocusedElement(&element);
+	if (FAILED(hrElem) || !element)
+	{
+		element = NULL;
+		hrElem = uia->ElementFromHandle(hwnd, &element);
+	}
+	if (FAILED(hrElem) || !element)
+		return;
+
+	*o_stage = _T("no-TextPattern");
+	{
+		BSTR ecls = NULL;
+		CONTROLTYPEID ctype = 0;
+		element->get_CurrentClassName(&ecls);
+		element->get_CurrentControlType(&ctype);
+		// _TRUNCATE: a long class name must not trip the CRT invalid-parameter handler
+		_sntprintf_s(o_detail, i_detailLen, _TRUNCATE, _T(" elemClass=%s ctype=%d"), ecls ? ecls : L"", (int)ctype);
+		if (ecls) SysFreeString(ecls);
+	}
+	IUnknown *patternUnk = NULL;
+	if (SUCCEEDED(element->GetCurrentPattern(UIA_TextPatternId, &patternUnk)) && patternUnk)
+	{
+		IUIAutomationTextPattern *textPattern = NULL;
+		if (SUCCEEDED(patternUnk->QueryInterface(IID_IUIAutomationTextPattern, (void **)&textPattern)) && textPattern)
+		{
+			*o_stage = _T("TextPattern");
+			IUIAutomationTextRangeArray *ranges = NULL;
+			if (SUCCEEDED(textPattern->GetSelection(&ranges)) && ranges)
+			{
+				int count = 0;
+				ranges->get_Length(&count);
+				size_t len = _tcslen(o_detail);
+				if (len < i_detailLen)
+					_sntprintf_s(o_detail + len, i_detailLen - len, _TRUNCATE, _T(" ranges=%d"), count);
+				for (int i = 0; i < count && !*o_hasSelection; ++i)
+				{
+					IUIAutomationTextRange *range = NULL;
+					if (SUCCEEDED(ranges->GetElement(i, &range)) && range)
+					{
+						// only the first character is needed to know whether anything is selected;
+						// GetText(-1) would copy the whole selection (can be megabytes)
+						BSTR text = NULL;
+						if (SUCCEEDED(range->GetText(1, &text)))
+						{
+							if (text && SysStringLen(text) != 0)
+								*o_hasSelection = true;
+							if (text)
+								SysFreeString(text);
+						}
+						range->Release();
+					}
+				}
+				ranges->Release();
+			}
+			textPattern->Release();
+		}
+		patternUnk->Release();
+	}
+	element->Release();
+}
+
+static bool uiaQuerySelectionSeh(IUIAutomation *uia, HWND hwnd, bool *o_hasSelection,
+								 const _TCHAR **o_stage, TCHAR *o_detail, size_t i_detailLen)
+{
+	__try
+	{
+		uiaQuerySelectionBody(uia, hwnd, o_hasSelection, o_stage, o_detail, i_detailLen);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		return false;
+	}
 }
 
 // UI Automation worker thread entry point
@@ -362,64 +446,13 @@ void Engine::textSelectionWorker()
 		const _TCHAR *uiaStage = _T("no-element");
 		TCHAR uiaDetail[200] = _T("");
 
-		// Prefer the element that actually has keyboard focus (works across processes and for
-		// Chromium/Office/Electron, whose HWND root element has no TextPattern); fall back to
-		// the element for the focus HWND.
-		IUIAutomationElement *element = NULL;
-		HRESULT hrElem = uia->GetFocusedElement(&element);
-		if (FAILED(hrElem) || !element)
+		// a fault inside a UIA provider (in-proc COM) must not terminate nodoka: treat it as "no selection"
+		if (!uiaQuerySelectionSeh(uia, hwnd, &hasSelection, &uiaStage, uiaDetail, NUMBER_OF(uiaDetail)))
 		{
-			element = NULL;
-			hrElem = uia->ElementFromHandle(hwnd, &element);
+			hasSelection = false;
+			uiaStage = _T("exception");
 		}
-		if (SUCCEEDED(hrElem) && element)
-		{
-			uiaStage = _T("no-TextPattern");
-			{
-				BSTR ecls = NULL;
-				CONTROLTYPEID ctype = 0;
-				element->get_CurrentClassName(&ecls);
-				element->get_CurrentControlType(&ctype);
-				_stprintf_s(uiaDetail, _T(" elemClass=%s ctype=%d"), ecls ? ecls : L"", (int)ctype);
-				if (ecls) SysFreeString(ecls);
-			}
-			IUnknown *patternUnk = NULL;
-			if (SUCCEEDED(element->GetCurrentPattern(UIA_TextPatternId, &patternUnk)) && patternUnk)
-			{
-				IUIAutomationTextPattern *textPattern = NULL;
-				if (SUCCEEDED(patternUnk->QueryInterface(IID_IUIAutomationTextPattern, (void **)&textPattern)) && textPattern)
-				{
-					uiaStage = _T("TextPattern");
-					IUIAutomationTextRangeArray *ranges = NULL;
-					if (SUCCEEDED(textPattern->GetSelection(&ranges)) && ranges)
-					{
-						int count = 0;
-						ranges->get_Length(&count);
-						_stprintf_s(uiaDetail + _tcslen(uiaDetail), 200 - _tcslen(uiaDetail), _T(" ranges=%d"), count);
-						for (int i = 0; i < count && !hasSelection; ++i)
-						{
-							IUIAutomationTextRange *range = NULL;
-							if (SUCCEEDED(ranges->GetElement(i, &range)) && range)
-							{
-								BSTR text = NULL;
-								if (SUCCEEDED(range->GetText(-1, &text)))
-								{
-									if (text && SysStringLen(text) != 0)
-										hasSelection = true;
-									if (text)
-										SysFreeString(text);
-								}
-								range->Release();
-							}
-						}
-						ranges->Release();
-					}
-					textPattern->Release();
-				}
-				patternUnk->Release();
-			}
-			element->Release();
-		}
+
 		// if UIA couldn't determine anything (no TextPattern support etc.), cache "no
 		// selection" anyway so checkTextSelection() doesn't re-request every keystroke.
 
@@ -3095,7 +3128,15 @@ void Engine::keyboardHandler()
 		// フォーカスのあるWindowチェック
 		NODOKA_TRACE(_T("keyboardHandler: dequeued key sc=0x%x flags=0x%x\n"), kid.MakeCode, kid.Flags);
 		checkFocusWindow();
-		checkTextSelection();
+		// SEL- detection is best effort: an exception here must not take the keyboard thread down
+		try
+		{
+			checkTextSelection();
+		}
+		catch (...)
+		{
+			m_currentLock.off(Modifier::Type_TextSelected);
+		}
 
 		// UseDoublePress,SixPointのために、queueに入れる。
 		injectInputIn(&kid);
@@ -5098,9 +5139,13 @@ void Engine::stop()
 	{
 		m_doTextSelectionForceTerminate = true;
 		SetEvent(m_textSelectionRequestEvent);
-		WaitForSingleObject(m_textSelectionThreadHandle, 1000);
-		CloseHandle(m_textSelectionThreadHandle);
-		m_textSelectionThreadHandle = NULL;
+		// a worker stuck inside a UIA call may never return: leave its handle and events open
+		// (leak) instead of closing them under it
+		if (WaitForSingleObject(m_textSelectionThreadHandle, 1000) == WAIT_OBJECT_0)
+		{
+			CloseHandle(m_textSelectionThreadHandle);
+			m_textSelectionThreadHandle = NULL;
+		}
 	}
 
 	if (m_threadEvent)
@@ -5199,8 +5244,11 @@ void Engine::stop()
 	if (m_comboStartEvent)   { CloseHandle(m_comboStartEvent);   m_comboStartEvent   = NULL; }
 	if (m_comboCancelEvent)  { CloseHandle(m_comboCancelEvent);  m_comboCancelEvent  = NULL; }
 	if (m_comboExpiredEvent) { CloseHandle(m_comboExpiredEvent); m_comboExpiredEvent = NULL; }
-	if (m_textSelectionRequestEvent) { CloseHandle(m_textSelectionRequestEvent); m_textSelectionRequestEvent = NULL; }
-	if (m_textSelectionDoneEvent) { CloseHandle(m_textSelectionDoneEvent); m_textSelectionDoneEvent = NULL; }
+	if (!m_textSelectionThreadHandle) // NULL unless the worker was left running by stop()
+	{
+		if (m_textSelectionRequestEvent) { CloseHandle(m_textSelectionRequestEvent); m_textSelectionRequestEvent = NULL; }
+		if (m_textSelectionDoneEvent) { CloseHandle(m_textSelectionDoneEvent); m_textSelectionDoneEvent = NULL; }
+	}
 }
 
 bool Engine::pause()
