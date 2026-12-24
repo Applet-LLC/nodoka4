@@ -1418,6 +1418,16 @@ void SettingLoader::load_DEFINE_OPTION()
 		if (m_setting->m_ComboOverlapRatio < 0 || m_setting->m_ComboOverlapRatio > 100)
 			throw ErrorMessage() << _T("ComboOverlapRatio must be 0-100.");
 	}
+	else if (*t == _T("ImeMemory"))
+	{
+		if (*getToken() != _T("="))
+			throw ErrorMessage() << _T("there must be `=' after `def option ImeMemory'.");
+		Token *val = getToken();
+		if      (*val == _T("off"))    m_setting->m_ImeMemory = ImeMemoryMode_off;
+		else if (*val == _T("window")) m_setting->m_ImeMemory = ImeMemoryMode_window;
+		else if (*val == _T("carry"))  m_setting->m_ImeMemory = ImeMemoryMode_carry;
+		else throw ErrorMessage() << _T("ImeMemory: expected off/window/carry.");
+	}
 	else if (*t == _T("ComboNestedAlwaysMatch"))
 	{
 		if (*getToken() != _T("="))

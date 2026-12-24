@@ -190,6 +190,10 @@ When Alt/Win is released for an action, Nodoka presses and releases a dummy key 
 
 The dummy is now a key that has no virtual key assigned (scan code 0x74). It types no character and changes neither the IME status nor the input language.
 
+#### (4) Remembering the IME status of each window
+
+When you switch windows and come back, the IME ON/OFF status and input mode can now be restored. `def option ImeMemory = window` remembers them for each window, and `carry` carries the last status over to the next window. It is off by default. For about 0.1 second after a switch, characters may still be typed with the status of the previous window.
+
 ### 2026-12-16 4.34
 
 **Summary**

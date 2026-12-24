@@ -2782,6 +2782,7 @@ void Engine::funcSetImeConvStatus(FunctionParam *i_param, int i_status)
 	{
 		UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
 			addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
+		m_imeActivity.noteChange();
 		PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeConvStatus, i_status);
 	}
 }
@@ -2795,6 +2796,7 @@ void Engine::postSetImeStatusMessage(int i_status)
 		return;
 	UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
 		addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
+	m_imeActivity.noteChange();
 	PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeStatus, i_status);
 }
 
@@ -2846,6 +2848,7 @@ void Engine::sendImeStatusViaSendInput(bool i_setOpen)
 		kid[1].ki.dwExtraInfo = 0x100;
 	}
 
+	m_imeActivity.noteChange();
 	SendInput(2, kid, sizeof(INPUT));
 }
 
@@ -2997,6 +3000,7 @@ void Engine::funcSetImeString(FunctionParam *i_param, const StrExprArg &i_data)
 	{
 		UINT WM_NODOKA_MESSAGE = RegisterWindowMessage(
 			addSessionId(WM_NODOKA_MESSAGE_NAME).c_str());
+		m_imeActivity.beginTemporary(); // the hook DLL may switch the IME for a moment
 		PostMessage(m_hwndFocus, WM_NODOKA_MESSAGE, NodokaMessage_funcSetImeString, i_data.eval().size() * sizeof(_TCHAR));
 
 		DWORD len = 0;
@@ -3008,6 +3012,7 @@ void Engine::funcSetImeString(FunctionParam *i_param, const StrExprArg &i_data)
 						  &len, NULL);
 
 		//FlushFileBuffers(m_hookPipe);
+		m_imeActivity.endTemporary();
 	}
 
 #else

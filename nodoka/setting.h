@@ -10,6 +10,7 @@
 #include "parser.h"
 #include "multithread.h"
 #include "stringtool.h"
+#include "imememory.h"
 #include <set>
 
 /// this class contains all of loaded settings
@@ -74,6 +75,7 @@ public:
 	key_state m_keyState[8 * 4 * 256]; // 8個のキーボード x (none, E0, E1, E0E1) x 256キー
 	bool m_CheckModifier;
 	int m_CheckModifierTime;
+	ImeMemoryMode m_ImeMemory;			// ウィンドウを切り替えたときの IME の状態の扱い
 	bool m_UseTSF;
 	bool m_UseTextSelection;			// SEL- が1度でも使われていれば true (範囲選択検出を有効化)
 	int m_UseUnitID;					// rawinputによるUnitID切り替え機能有効無効
@@ -152,6 +154,7 @@ public:
 		  m_dragThreshold(0),
 		  m_CheckModifier(false),
 		  m_CheckModifierTime(0),
+		  m_ImeMemory(ImeMemoryMode_off),
 		  m_UseTSF(true),
 		  m_UseTextSelection(false),
 		  m_UseUnitID(0),
