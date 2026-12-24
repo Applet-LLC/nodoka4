@@ -2117,17 +2117,17 @@ static bool resolveAndSetNodokaIndexByName(const tstring &i_name)
 }
 
 // ---------------------------------------------------------------------------
-// DIAGNOSTIC BUILD ONLY (not for release): invalid-parameter handler.
+// invalid-parameter handler: log the call stack, then continue.
 //
 // Issue #21 follow-up: 4.34 users report nodoka64.exe terminating with
 // exception 0xc0000409 at _invoke_watson, i.e. a CRT "secure" function got an
 // invalid argument while no invalid-parameter handler was installed. The
-// default behaviour gives no call site. This handler records the call stack
-// (module + RVA, resolvable with the matching PDB), then terminates exactly as
-// before (__fastfail(FAST_FAIL_INVALID_ARG) -> 0xc0000409), so behaviour is
-// unchanged apart from the log.
+// default behaviour gives no call site and kills the process. This handler
+// records the call stack (module + RVA, resolvable with the matching PDB) and
+// then RETURNS: the CRT function that rejected its argument returns an error
+// (EINVAL) instead of terminating nodoka. At most 8 events are logged.
 //
-// Output: %TEMP%\nodoka_invalid_param_<pid>.log
+// Output: %TEMP%\nodoka_invalid_param_<pid>.log (appended)
 //   A minidump (nodoka_invalid_param_<pid>.dmp) is written only when the
 //   environment variable NODOKA_DIAG_DUMP=1 is set (a dump can contain typed
 //   text / clipboard data, so it is opt-in).
@@ -2142,9 +2142,16 @@ static void diagAppend(HANDLE i_file, const char *i_text)
 
 static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *, const wchar_t *, unsigned int, uintptr_t)
 {
-	static volatile LONG entered = 0;
-	if (InterlockedExchange(&entered, 1) != 0)
-		__fastfail(FAST_FAIL_INVALID_ARG);
+	static volatile LONG busy = 0;
+	static volatile LONG total = 0;
+	if (InterlockedExchange(&busy, 1) != 0)
+		return; // re-entered (or another thread is logging)
+	const LONG seq = InterlockedIncrement(&total);
+	if (seq > 8)
+	{
+		InterlockedExchange(&busy, 0);
+		return;
+	}
 
 	WCHAR dir[MAX_PATH] = L"";
 	DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
@@ -2155,9 +2162,10 @@ static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *
 
 	WCHAR logPath[MAX_PATH + 80];
 	wsprintfW(logPath, L"%s.log", base);
-	HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (f != INVALID_HANDLE_VALUE)
 	{
+		SetFilePointer(f, 0, NULL, FILE_END);
 		char line[1024];
 		SYSTEMTIME st;
 		GetLocalTime(&st);
@@ -2192,7 +2200,7 @@ static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *
 	}
 
 	WCHAR flag[8] = L"";
-	if (GetEnvironmentVariableW(L"NODOKA_DIAG_DUMP", flag, 8) && flag[0] == L'1')
+	if (seq == 1 && GetEnvironmentVariableW(L"NODOKA_DIAG_DUMP", flag, 8) && flag[0] == L'1')
 	{
 		WCHAR dmpPath[MAX_PATH + 80];
 		wsprintfW(dmpPath, L"%s.dmp", base);
@@ -2206,7 +2214,7 @@ static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *
 		}
 	}
 
-	__fastfail(FAST_FAIL_INVALID_ARG);
+	InterlockedExchange(&busy, 0);
 }
 
 /// main
@@ -2220,9 +2228,8 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance,
 
 	g_hInst = i_hInstance;
 
-	// DIAGNOSTIC BUILD ONLY: see diagInvalidParameterHandler()
+	// see diagInvalidParameterHandler()
 	_set_invalid_parameter_handler(diagInvalidParameterHandler);
-	OutputDebugString(_T("nodoka diag build: invalid parameter handler installed\n"));
 
 #if defined(NODOKA_DEBUG_CONFIRM_LAUNCH) && defined(_WIN64)
 	if (MessageBox(NULL,
