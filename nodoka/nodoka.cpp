@@ -45,6 +45,9 @@
 #include <vector>
 #include <Msctf.h>
 #include "..\sirius_sdk\commonValues.h"
+#include <intrin.h>   // __fastfail (diagnostic invalid-parameter handler)
+#include <dbghelp.h>  // MiniDumpWriteDump (diagnostic invalid-parameter handler)
+#pragma comment(lib, "dbghelp.lib")
 
 /// define
 #define ID_MENUITEM_reloadBegin _APS_NEXT_COMMAND_VALUE
@@ -2113,6 +2116,107 @@ static bool resolveAndSetNodokaIndexByName(const tstring &i_name)
 	return false;
 }
 
+// ---------------------------------------------------------------------------
+// invalid-parameter handler: log the call stack, then continue.
+//
+// Issue #21 follow-up: 4.34 users report nodoka64.exe terminating with
+// exception 0xc0000409 at _invoke_watson, i.e. a CRT "secure" function got an
+// invalid argument while no invalid-parameter handler was installed. The
+// default behaviour gives no call site and kills the process. This handler
+// records the call stack (module + RVA, resolvable with the matching PDB) and
+// then RETURNS: the CRT function that rejected its argument returns an error
+// (EINVAL) instead of terminating nodoka. At most 8 events are logged.
+//
+// Output: %TEMP%\nodoka_invalid_param_<pid>.log (appended)
+//   A minidump (nodoka_invalid_param_<pid>.dmp) is written only when the
+//   environment variable NODOKA_DIAG_DUMP=1 is set (a dump can contain typed
+//   text / clipboard data, so it is opt-in).
+// Only Win32 APIs are used inside the handler: the CRT printf family could
+// re-enter the invalid-parameter path.
+// ---------------------------------------------------------------------------
+static void diagAppend(HANDLE i_file, const char *i_text)
+{
+	DWORD written = 0;
+	WriteFile(i_file, i_text, (DWORD)lstrlenA(i_text), &written, NULL);
+}
+
+static void __cdecl diagInvalidParameterHandler(const wchar_t *, const wchar_t *, const wchar_t *, unsigned int, uintptr_t)
+{
+	static volatile LONG busy = 0;
+	static volatile LONG total = 0;
+	if (InterlockedExchange(&busy, 1) != 0)
+		return; // re-entered (or another thread is logging)
+	const LONG seq = InterlockedIncrement(&total);
+	if (seq > 8)
+	{
+		InterlockedExchange(&busy, 0);
+		return;
+	}
+
+	WCHAR dir[MAX_PATH] = L"";
+	DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
+	if (n == 0 || n >= MAX_PATH)
+		lstrcpyW(dir, L".");
+	WCHAR base[MAX_PATH + 64];
+	wsprintfW(base, L"%s\\nodoka_invalid_param_%lu", dir, GetCurrentProcessId());
+
+	WCHAR logPath[MAX_PATH + 80];
+	wsprintfW(logPath, L"%s.log", base);
+	HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (f != INVALID_HANDLE_VALUE)
+	{
+		SetFilePointer(f, 0, NULL, FILE_END);
+		char line[1024];
+		SYSTEMTIME st;
+		GetLocalTime(&st);
+		wsprintfA(line, "nodoka diagnostic: invalid parameter at %04d-%02d-%02d %02d:%02d:%02d pid=%lu tid=%lu\r\n",
+				  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+				  GetCurrentProcessId(), GetCurrentThreadId());
+		diagAppend(f, line);
+
+		void *frames[48];
+		// resolved at run time: the declaration depends on _WIN32_WINNT
+		typedef USHORT(WINAPI * CaptureStackFn)(ULONG, ULONG, PVOID *, PULONG);
+		CaptureStackFn captureStack = (CaptureStackFn)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "RtlCaptureStackBackTrace");
+		USHORT count = captureStack ? captureStack(1, 48, frames, NULL) : 0;
+		for (USHORT i = 0; i < count; ++i)
+		{
+			HMODULE mod = NULL;
+			WCHAR modPath[MAX_PATH] = L"?";
+			if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+								   (LPCWSTR)frames[i], &mod) && mod)
+				GetModuleFileNameW(mod, modPath, MAX_PATH);
+			const WCHAR *name = modPath;
+			for (const WCHAR *c = modPath; *c; ++c)
+				if (*c == L'\\' || *c == L'/')
+					name = c + 1;
+			char nameA[MAX_PATH] = "?";
+			WideCharToMultiByte(CP_UTF8, 0, name, -1, nameA, sizeof(nameA), NULL, NULL);
+			wsprintfA(line, "#%02u %s+0x%lx\r\n", (unsigned)i, nameA,
+					  (unsigned long)((ULONG_PTR)frames[i] - (ULONG_PTR)mod));
+			diagAppend(f, line);
+		}
+		CloseHandle(f);
+	}
+
+	WCHAR flag[8] = L"";
+	if (seq == 1 && GetEnvironmentVariableW(L"NODOKA_DIAG_DUMP", flag, 8) && flag[0] == L'1')
+	{
+		WCHAR dmpPath[MAX_PATH + 80];
+		wsprintfW(dmpPath, L"%s.dmp", base);
+		HANDLE d = CreateFileW(dmpPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (d != INVALID_HANDLE_VALUE)
+		{
+			MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), d,
+							  (MINIDUMP_TYPE)(MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory),
+							  NULL, NULL, NULL);
+			CloseHandle(d);
+		}
+	}
+
+	InterlockedExchange(&busy, 0);
+}
+
 /// main
 int WINAPI _tWinMain(HINSTANCE i_hInstance,
 					 HINSTANCE i_hPrevInstance,
@@ -2123,6 +2227,9 @@ int WINAPI _tWinMain(HINSTANCE i_hInstance,
 	namespace po = boost::program_options;
 
 	g_hInst = i_hInstance;
+
+	// see diagInvalidParameterHandler()
+	_set_invalid_parameter_handler(diagInvalidParameterHandler);
 
 #if defined(NODOKA_DEBUG_CONFIRM_LAUNCH) && defined(_WIN64)
 	if (MessageBox(NULL,
