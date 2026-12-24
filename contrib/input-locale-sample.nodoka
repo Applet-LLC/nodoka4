@@ -1,0 +1,78 @@
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# のどか - input-locale-sample.nodoka
+#
+# Windows の入力言語によって、キーの割り当てを変える設定例です。
+# キーボードの刻印と、Windows の入力言語のレイアウトが違うときに、刻印どおりの文字を入力します。
+#
+# 使い方: 109.nodoka か 104.nodoka を include した後に、このファイルを include します。
+#	include "109.nodoka"
+#	include "input-locale-sample.nodoka"
+#
+# ・入力言語が、下の HKL1 / HKL2 のどちらにも合わないときは、何も変えません。
+# ・104on109.nodoka / 109on104.nodoka の def subst は、入力言語にかかわらず全体に効くので、
+#   このファイルと同時に使わないでください。
+# ・Ctrl、Alt、Win と一緒に押したときは、変換しません。
+
+# 値は、設定を読み込んだときにログに出る一覧で確かめられます。
+# 4 桁は言語 ID (その言語のすべてのレイアウトに一致)、8 桁は HKL (レイアウトまで同じときに一致) です。
+def option InputLocale = HKL1 0x0411	# 日本語
+def option InputLocale = HKL2 0x0409	# 英語 (米国)
+
+keymap Global
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# 日本語 109 キーボードで、入力言語が英語 (米国) のとき
+#
+if ( KBD109 )
+key *IC-HKL2-S-_2		= S-Colon		# "
+key *IC-HKL2-S-_6		= S-_7			# &
+key *IC-HKL2-S-_7		= Colon			# '
+key *IC-HKL2-S-_8		= S-_9			# (
+key *IC-HKL2-S-_9		= S-_0			# )
+key *IC-HKL2-S-_0		= S-Hyphen		# _ (109 キーボードの Shift+0 には刻印が無い)
+key *IC-HKL2-S-Hyphen		= Caret			# =
+key *IC-HKL2-Caret		= S-_6			# ^
+key *IC-HKL2-S-Caret		= S-Kanji		# ~
+key *IC-HKL2-Atmark		= S-_2			# @
+key *IC-HKL2-S-Atmark		= Kanji		# `
+key *IC-HKL2-OpenBracket	= Atmark		# [
+key *IC-HKL2-S-OpenBracket	= S-Atmark		# {
+key *IC-HKL2-CloseBracket	= OpenBracket		# ]
+key *IC-HKL2-S-CloseBracket	= S-OpenBracket		# }
+key *IC-HKL2-S-Semicolon	= S-Caret		# +
+key *IC-HKL2-Colon		= S-Semicolon		# :
+key *IC-HKL2-S-Colon		= S-_8			# *
+key *IC-HKL2-YenSign		= CloseBracket		# ＼
+key *IC-HKL2-S-YenSign		= S-CloseBracket	# |
+key *IC-HKL2-BackSlash		= CloseBracket		# ＼
+key *IC-HKL2-S-BackSlash	= S-Hyphen		# _
+endif
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# 英語 104 キーボードで、入力言語が日本語のとき
+#
+if ( KBD104 )
+def key Yen			= 0x7d		# 104 キーボードに無いキー (出力に使う)
+def key UnderBackSlash		= 0x73
+
+key *IC-HKL1-S-_2		= OpenBracket		# @
+key *IC-HKL1-S-_6		= Equal			# ^
+key *IC-HKL1-S-_7		= S-_6			# &
+key *IC-HKL1-S-_8		= S-Quote		# *
+key *IC-HKL1-S-_9		= S-_8			# (
+key *IC-HKL1-S-_0		= S-_9			# )
+key *IC-HKL1-S-Hyphen		= S-UnderBackSlash	# _
+key *IC-HKL1-Equal		= S-Hyphen		# =
+key *IC-HKL1-S-Equal		= S-Semicolon		# +
+key *IC-HKL1-OpenBracket	= CloseBracket		# [
+key *IC-HKL1-S-OpenBracket	= S-CloseBracket	# {
+key *IC-HKL1-CloseBracket	= BackSlash		# ]
+key *IC-HKL1-S-CloseBracket	= S-BackSlash		# }
+key *IC-HKL1-BackSlash		= Yen			# ＼
+key *IC-HKL1-S-BackSlash	= S-Yen			# |
+key *IC-HKL1-S-Semicolon	= Quote			# :
+key *IC-HKL1-Quote		= S-_7			# '
+key *IC-HKL1-S-Quote		= S-_2			# "
+key *IC-HKL1-BackQuote		= S-OpenBracket		# `
+key *IC-HKL1-S-BackQuote	= S-Equal		# ~
+endif

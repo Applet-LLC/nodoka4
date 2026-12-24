@@ -301,6 +301,66 @@ bool Engine::checkTextSelection()
 	return hasSelection;
 }
 
+// HKL (low 32 bits) of a thread. Thread ID 0 would mean nodoka's own thread, so it is refused.
+static DWORD getInputLocaleOfThread(DWORD i_threadId)
+{
+	return i_threadId ? static_cast<DWORD>(reinterpret_cast<DWORD_PTR>(GetKeyboardLayout(i_threadId))) : 0;
+}
+
+// set HKL0- to HKL7- from the input language of the focused window (def option InputLocale).
+// Called for every key: the input language can change without a focus change. None of the
+// calls below sends a message to the target window, so a hung application cannot block here.
+void Engine::checkInputLocale()
+{
+	Acquire a(&m_cs);
+	if (!m_setting || !m_setting->m_UseInputLocale)
+		return;
+
+	HWND fg = GetForegroundWindow();
+	if (fg)
+	{
+		// ask the system for the focus: the hook does not report it for some apps (e.g. Electron)
+		const DWORD fgThread = GetWindowThreadProcessId(fg, NULL);
+		HWND focus = fg;
+		GUITHREADINFO gti;
+		ZeroMemory(&gti, sizeof(gti));
+		gti.cbSize = sizeof(gti);
+		if (fgThread && GetGUIThreadInfo(fgThread, &gti) && gti.hwndFocus)
+			focus = gti.hwndFocus;
+
+		DWORD hkl = getInputLocaleOfThread(GetWindowThreadProcessId(focus, NULL));
+		if (!hkl)
+			hkl = getInputLocaleOfThread(fgThread);
+		if (!hkl)
+		{
+			// A console window belongs to a thread without a keyboard layout; its IME window
+			// belongs to conhost.
+			HWND ime = ImmGetDefaultIMEWnd(focus);
+			if (ime)
+				hkl = getInputLocaleOfThread(GetWindowThreadProcessId(ime, NULL));
+		}
+		if (hkl)
+			m_inputLocale = hkl;
+		if (hkl && hkl != m_inputLocaleLogged)
+		{
+			m_inputLocaleLogged = hkl;
+			_TCHAR buf[64];
+			_sntprintf_s(buf, NUMBER_OF(buf), _TRUNCATE, _T("* InputLocale: 0x%08X"), hkl);
+			Acquire al(&m_log, 1);
+			m_log << buf;
+			for (int i = 0; i < 8; ++i)
+				if (m_setting->m_inputLocale[i].doesMatch(hkl))
+					m_log << _T(" HKL") << i << _T("-");
+			m_log << std::endl;
+		}
+	}
+	// no HKL could be read: keep using the last one
+
+	for (int i = 0; i < 8; ++i)
+		m_currentLock.on(static_cast<Modifier::Type>(Modifier::Type_InputLocale0 + i),
+						 m_setting->m_inputLocale[i].doesMatch(m_inputLocale));
+}
+
 // One UI Automation query for the SEL- worker. Plain pointers and buffers only (no C++
 // objects with destructors), so that uiaQuerySelectionSeh() can wrap it in __try/__except.
 static void uiaQuerySelectionBody(IUIAutomation *uia, HWND hwnd, bool *o_hasSelection,
@@ -3317,6 +3377,7 @@ void Engine::keyboardHandler()
 		{
 			m_currentLock.off(Modifier::Type_TextSelected);
 		}
+		checkInputLocale();
 
 		// UseDoublePress,SixPointのために、queueに入れる。
 		injectInputIn(&kid);
@@ -4813,6 +4874,8 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_textSelectionLastRequestTick(0),
 	  m_textSelectionCachedHwnd(NULL),
 	  m_textSelectionCachedHasSelection(false),
+	  m_inputLocale(0),
+	  m_inputLocaleLogged(0),
 	  m_isLogMode(false),
 	  m_isEnabled(true),
 	  m_iconColorNumber(0),
@@ -4873,6 +4936,9 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 		m_currentLock.release(static_cast<Modifier::Type>(i));
 
 	m_currentLock.release(Modifier::Type_DP);
+
+	for (int i = Modifier::Type_InputLocale0; i <= Modifier::Type_InputLocale7; ++i)
+		m_currentLock.release(static_cast<Modifier::Type>(i));
 
 	if (m_setting && m_setting->m_UseUnitID == 1)
 		m_currentLock.press(Modifier::Type_Keyboard0, true); // def option UnitID有効ならばデフォルトK0にしておく。
@@ -5714,6 +5780,11 @@ bool Engine::setSetting(Setting *i_setting)
 	}
 
 	m_setting = i_setting;
+
+	// HKL0- to HKL7- may mean other languages now, or may be unused
+	for (int i = Modifier::Type_InputLocale0; i <= Modifier::Type_InputLocale7; ++i)
+		m_currentLock.release(static_cast<Modifier::Type>(i));
+	m_inputLocaleLogged = 0; // m_inputLocale stays: it is the fallback when no HKL can be read
 
 	// Reset combo pending fields from setting on reload
 	m_comboDetectorModePending       = i_setting->m_ComboDetectorMode;

@@ -352,6 +352,9 @@ private:
 	HWND m_textSelectionCachedHwnd;              ///< HWND the cached result below was computed for
 	bool m_textSelectionCachedHasSelection;      ///< cached UI Automation detection result
 
+	DWORD m_inputLocale;                         ///< last known HKL (low 32 bits) of the focused window, 0 if none yet (InputLocale)
+	DWORD m_inputLocaleLogged;                   ///< the value last written to the log (InputLocale)
+
 	bool volatile m_isLogMode;					   /// is logging mode ?
 	bool volatile m_isEnabled;					   /// is enabled  ?
 	bool volatile m_isSynchronizing;			   /// is synchronizing ?
@@ -523,6 +526,9 @@ private:
 
 	/// check if the focused control currently has a text selection (SEL- modifier, Issue #21)
 	bool checkTextSelection();
+
+	/// set HKL0- to HKL7- from the input language of the focused window (def option InputLocale)
+	void checkInputLocale();
 
 	/// Text selection UI Automation worker thread
 	static unsigned int WINAPI textSelectionWorker(void *i_this);

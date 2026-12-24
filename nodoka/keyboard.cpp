@@ -122,6 +122,14 @@ Modifier::Modifier()
 			Type_Native,
 			Type_DP,
 			Type_TextSelected,
+			Type_InputLocale0,
+			Type_InputLocale1,
+			Type_InputLocale2,
+			Type_InputLocale3,
+			Type_InputLocale4,
+			Type_InputLocale5,
+			Type_InputLocale6,
+			Type_InputLocale7,
 		};
 	for (size_t i = 0; i < NUMBER_OF(defaultDontCare); ++i)
 		dontcare(defaultDontCare[i]);
@@ -216,6 +224,14 @@ tostream &operator<<(tostream &i_ost, const Modifier &i_m)
 			{Modifier::Type_Native, _T("IJ-")},
 			{Modifier::Type_DP, _T("DP-")},
 			{Modifier::Type_TextSelected, _T("SEL-")},
+			{Modifier::Type_InputLocale0, _T("HKL0-")},
+			{Modifier::Type_InputLocale1, _T("HKL1-")},
+			{Modifier::Type_InputLocale2, _T("HKL2-")},
+			{Modifier::Type_InputLocale3, _T("HKL3-")},
+			{Modifier::Type_InputLocale4, _T("HKL4-")},
+			{Modifier::Type_InputLocale5, _T("HKL5-")},
+			{Modifier::Type_InputLocale6, _T("HKL6-")},
+			{Modifier::Type_InputLocale7, _T("HKL7-")},
 
 		};
 

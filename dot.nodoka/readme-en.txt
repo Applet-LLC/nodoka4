@@ -190,6 +190,10 @@ When Alt/Win is released for an action, Nodoka presses and releases a dummy key 
 
 The dummy is now a key that has no virtual key assigned (scan code 0x74). It types no character and changes neither the IME status nor the input language.
 
+#### (3) Added the `HKL0-` to `HKL7-` modifiers (input language)
+
+Key assignments can now depend on the Windows input language. `def option InputLocale` assigns input languages to `HKL0-` to `HKL7-`, for example `def option InputLocale = HKL2 0x0409` (language ID) or `HKL1 0x04110411` (HKL). Write `def option InputLocale = HKL1 0` first and reload: the installed input languages are listed in the log window. See `input-locale-sample.nodoka` in contrib.
+
 ### 2026-12-16 4.34
 
 **Summary**
