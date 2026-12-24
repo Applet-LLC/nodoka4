@@ -38,6 +38,7 @@ void ImeModeMemory::leave()
 	m_hasContext = false;
 	m_enteredAt = 0;
 	m_isAway = false;
+	m_wasInStartOrSearch = false;
 	m_changesAtEnter = 0;
 	m_changesSeen = 0;
 	m_watchUntil = 0;
@@ -78,11 +79,17 @@ void ImeModeMemory::tick(ImeMemoryMode i_mode, bool i_isActive)
 	{
 		// the task bar, the start menu etc.: coming back to the same window is not a switch
 		m_isAway = true;
+		if (m_port->isStartOrSearch())
+			m_wasInStartOrSearch = true;
 		return;
 	}
 
 	const LONGLONG now = m_port->getNow();
-	if (!m_hasContext || m_context != target)
+	// Windows copies the state of the start menu and the search to the window under them when
+	// they are closed, so the state is restored. But a state that the user has just chosen and
+	// that is not remembered yet must not be overwritten with the old one.
+	const bool isUndecided = m_candidate.m_isKnown && !(m_settled.m_isKnown && m_settled.isSame(m_candidate));
+	if (!m_hasContext || m_context != target || (m_isAway && m_wasInStartOrSearch && !isUndecided))
 		enter(target, now);
 	else if (m_isAway)
 	{
@@ -90,6 +97,7 @@ void ImeModeMemory::tick(ImeMemoryMode i_mode, bool i_isActive)
 		m_mustRead = true; // the state may have been changed from the task bar
 	}
 	m_isAway = false;
+	m_wasInStartOrSearch = false;
 
 	if (m_port->isTemporary())
 	{
@@ -386,7 +394,8 @@ static bool isOneOf(const _TCHAR *i_name, const _TCHAR *const *i_list, size_t i_
 }
 
 ImeMemoryWin32Port::ImeMemoryWin32Port(const ImeMemoryActivity *i_activity)
-	: m_activity(i_activity), m_cachedPid(0), m_cachedAt(0), m_isCachedShell(false), m_isCachedExplorer(false)
+	: m_activity(i_activity), m_cachedPid(0), m_cachedAt(0), m_isCachedShell(false), m_isCachedExplorer(false),
+	  m_isCachedStartOrSearch(false), m_isStartOrSearch(false)
 {
 	QueryPerformanceFrequency(&m_frequency);
 }
@@ -405,7 +414,7 @@ LONGLONG ImeMemoryWin32Port::getInputAge()
 	return GetLastInputInfo(&info) ? static_cast<LONGLONG>(GetTickCount() - info.dwTime) : MAXLONGLONG;
 }
 
-// task bar, menus, start menu, search, lock screen etc.
+// task bar, menus, start menu, search, lock screen etc. Sets m_isStartOrSearch too.
 bool ImeMemoryWin32Port::isShellWindow(HWND i_hwnd, DWORD i_pid)
 {
 	static const _TCHAR *const classes[] = {
@@ -418,15 +427,12 @@ bool ImeMemoryWin32Port::isShellWindow(HWND i_hwnd, DWORD i_pid)
 		_T("StartMenuExperienceHost.exe"), _T("SearchHost.exe"), _T("SearchApp.exe"),
 		_T("ShellExperienceHost.exe"), _T("TextInputHost.exe"), _T("LockApp.exe"), _T("ShellHost.exe"),
 	};
+	static const _TCHAR *const startOrSearch[] = {
+		_T("StartMenuExperienceHost.exe"), _T("SearchHost.exe"), _T("SearchApp.exe"), _T("SearchUI.exe"),
+	};
 	static const _TCHAR *const explorerFileClasses[] = {
 		_T("CabinetWClass"), _T("ExploreWClass"), _T("#32770"),
 	};
-
-	_TCHAR className[256];
-	if (!GetClassName(i_hwnd, className, NUMBER_OF(className)))
-		className[0] = _T('\0');
-	if (isOneOf(className, classes, NUMBER_OF(classes)))
-		return true;
 
 	const LONGLONG now = getNow();
 	if (m_cachedPid != i_pid || 30000 < now - m_cachedAt)
@@ -444,15 +450,22 @@ bool ImeMemoryWin32Port::isShellWindow(HWND i_hwnd, DWORD i_pid)
 		name = name ? name + 1 : path;
 		m_isCachedShell = isOneOf(name, processes, NUMBER_OF(processes));
 		m_isCachedExplorer = _tcsicmp(name, _T("explorer.exe")) == 0;
+		m_isCachedStartOrSearch = isOneOf(name, startOrSearch, NUMBER_OF(startOrSearch));
 		m_cachedPid = i_pid;
 		m_cachedAt = now;
 	}
-	return m_isCachedShell ||
+	m_isStartOrSearch = m_isCachedStartOrSearch;
+
+	_TCHAR className[256];
+	if (!GetClassName(i_hwnd, className, NUMBER_OF(className)))
+		className[0] = _T('\0');
+	return m_isCachedShell || m_isCachedStartOrSearch || isOneOf(className, classes, NUMBER_OF(classes)) ||
 		   (m_isCachedExplorer && !isOneOf(className, explorerFileClasses, NUMBER_OF(explorerFileClasses)));
 }
 
 bool ImeMemoryWin32Port::getCurrent(ImeMemoryTarget *o_target)
 {
+	m_isStartOrSearch = false;
 	HWND hwnd = GetForegroundWindow();
 	if (!hwnd || !IsWindowVisible(hwnd))
 		return false;

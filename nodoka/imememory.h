@@ -61,6 +61,8 @@ public:
 	virtual ~ImeMemoryPort() {}
 	/// the foreground window. false if it is not a target (none, nodoka itself, shell, invisible)
 	virtual bool getCurrent(ImeMemoryTarget *o_target) = 0;
+	/// call it after getCurrent() returned false: whether the start menu or the search is in the foreground
+	virtual bool isStartOrSearch() = 0;
 	/// unknown if the window is no longer in the foreground or cannot be read
 	virtual ImeMemoryState read(const ImeMemoryTarget &i_target) = 0;
 	/// whether it took effect has to be checked with read()
@@ -139,6 +141,7 @@ private:
 	ImeMemoryTarget m_context; // the current window
 	LONGLONG m_enteredAt;
 	bool m_isAway;			   // the shell etc. is in the foreground for a while
+	bool m_wasInStartOrSearch; // ... and it was the start menu or the search
 	LONG m_changesAtEnter;
 	LONG m_changesSeen;
 	LONGLONG m_watchUntil; // keep reading after a nodoka function changed the IME
@@ -219,12 +222,16 @@ class ImeMemoryWin32Port : public ImeMemoryPort
 	bool m_isCachedShell;
 	bool m_isCachedExplorer;
 
+	bool m_isCachedStartOrSearch;
+	bool m_isStartOrSearch; // result of the last getCurrent()
+
 	bool isShellWindow(HWND i_hwnd, DWORD i_pid);
 	HWND getImeWindow(HWND i_foreground) const;
 
 public:
 	explicit ImeMemoryWin32Port(const ImeMemoryActivity *i_activity);
 	bool getCurrent(ImeMemoryTarget *o_target);
+	bool isStartOrSearch() { return m_isStartOrSearch; }
 	ImeMemoryState read(const ImeMemoryTarget &i_target);
 	void write(const ImeMemoryTarget &i_target, const ImeMemoryState &i_want);
 	bool isAlive(const ImeMemoryTarget &i_target);
