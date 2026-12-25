@@ -486,6 +486,7 @@
     <ClCompile Include="fixscancodemap.cpp" />
     <ClCompile Include="focus.cpp" />
     <ClCompile Include="function.cpp" />
+    <ClCompile Include="imememory.cpp" />
     <ClCompile Include="keyboard.cpp" />
     <ClCompile Include="keymap.cpp" />
     <ClCompile Include="layoutmanager.cpp" />
@@ -516,6 +517,7 @@
     <ClInclude Include="fixscancodemap.h" />
     <ClInclude Include="focus.h" />
     <ClInclude Include="function.h" />
+    <ClInclude Include="imememory.h" />
     <CustomBuild Include="functions.h">
       <Command Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
       </Command>

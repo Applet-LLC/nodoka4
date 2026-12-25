@@ -168,6 +168,7 @@
 
 	<DEFINE_OPTION>
 		: "option" "KL-" "=" <bool>
+		| "option" "ImeMemory" "=" ( "off" | "window" | "carry" )
 		| "option" "delay-of" "!!!" "=" <number>
 		| "option" "InputLocale" "=" /HKL[0-7]/ <INPUT_LOCALE>
 	<INPUT_LOCALE> : <number>	# 0xXXXXXXXX (HKL), 0xXXXX (language ID)

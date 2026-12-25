@@ -1885,6 +1885,12 @@
 
     <h4>(3) 入力言語を示すモディファイヤ HKL0- から HKL7- の追加</h4>
     <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <h4>(4) ウィンドウごとのIMEの状態の記憶</h4>
+    <p>ウィンドウを切り替えて戻ったときに、IMEのON/OFFと入力モードを元に戻せるようにしました。<code>def option ImeMemory = window</code> でウィンドウごとに覚え、<code>carry</code> で直前の状態を引き継ぎます。既定では動作しません。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_ImeMemory">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <h4>(5) &amp;SetImeString の不具合の修正</h4>
+    <p>文字列を受け取るアプリの側で、確保した範囲を超えてメモリーに書き込み、アプリが異常終了することがある不具合を修正しました。また、アプリが文字列を受け取らないときに「のどか」が止まり、キーを入力できなくなることがある不具合を修正しました。0.5秒待っても受け取られないときは、入力をあきらめます。</p>
 	</div>
 
 	<br><br>

@@ -194,6 +194,14 @@ The dummy is now a key that has no virtual key assigned (scan code 0x74). It typ
 
 Key assignments can now depend on the Windows input language. `def option InputLocale` assigns input languages to `HKL0-` to `HKL7-`, for example `def option InputLocale = HKL2 0x0409` (language ID) or `HKL1 0x04110411` (HKL). Write `def option InputLocale = HKL1 0` first and reload: the installed input languages are listed in the log window. See `input-locale-sample.nodoka` in contrib.
 
+#### (4) Remembering the IME status of each window
+
+When you switch windows and come back, the IME ON/OFF status and input mode can now be restored. `def option ImeMemory = window` remembers them for each window, and `carry` carries the last status over to the next window. It is off by default. For about 0.2 second (sometimes 0.5 second) after a switch, characters may still be typed with the status of the previous window.
+
+#### (5) Fixed bugs in `&SetImeString`
+
+The receiving application could crash, because the text was written beyond the allocated memory. Also, Nodoka could stop and block all key input when the application did not receive the text. Nodoka now gives up after 0.5 second.
+
 ### 2026-12-16 4.34
 
 **Summary**

@@ -552,6 +552,80 @@ void Engine::textSelectionWorker()
 		CoUninitialize();
 }
 
+// ImeMemoryPort of the ImeMemory worker: the real windows and the log of nodoka
+class ImeMemoryEnginePort : public ImeMemoryWin32Port
+{
+	tomsgstream &m_log;
+
+public:
+	ImeMemoryEnginePort(const ImeMemoryActivity *i_activity, tomsgstream &i_log)
+		: ImeMemoryWin32Port(i_activity), m_log(i_log) {}
+
+	void log(Event i_event, const ImeMemoryTarget &i_target, const ImeMemoryState &i_state, LONGLONG i_elapsed)
+	{
+		const _TCHAR *event = _T("");
+		switch (i_event)
+		{
+		case Event_restored: event = _T("restored"); break;
+		case Event_written: event = _T("wrote, not in effect yet"); break;
+		case Event_leftToUser: event = _T("changed by the user, left as is"); break;
+		case Event_gaveUp: event = _T("could not restore, accepted"); break;
+		case Event_remembered: event = _T("remembered"); break;
+		}
+		Acquire a(&m_log, 1);
+		m_log << _T("* ImeMemory: ") << event
+			  << _T(" hwnd=0x") << std::hex << reinterpret_cast<DWORD_PTR>(i_target.m_hwnd);
+		if (i_state.m_isOpen)
+			m_log << _T(" ON mode=0x") << i_state.m_mode;
+		else
+			m_log << _T(" OFF");
+		m_log << std::dec << _T(" +") << i_elapsed << _T("ms") << std::endl;
+	}
+};
+
+// Only wakes the message loop of imeMemoryWorker() up.
+static void CALLBACK imeMemoryForegroundProc(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD)
+{
+}
+
+unsigned int WINAPI Engine::imeMemoryWorker(void *i_this)
+{
+	reinterpret_cast<Engine *>(i_this)->imeMemoryWorker();
+	_endthreadex(0);
+	return 0;
+}
+
+void Engine::imeMemoryWorker()
+{
+	ImeMemoryEnginePort port(&m_imeActivity, m_log);
+	ImeModeMemory memory(&port);
+	HWINEVENTHOOK hook = NULL;
+
+	while (!m_doImeMemoryForceTerminate)
+	{
+		const ImeMemoryMode mode = static_cast<ImeMemoryMode>(m_imeMemoryMode);
+		if (mode != ImeMemoryMode_off && !hook)
+			hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL,
+								   imeMemoryForegroundProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+		else if (mode == ImeMemoryMode_off && hook)
+		{
+			UnhookWinEvent(hook);
+			hook = NULL;
+		}
+
+		memory.tick(mode, m_isEnabled && !m_isSessionLocked);
+
+		// every 100 ms: look at the foreground window and the time of the last input only
+		const DWORD wait = mode == ImeMemoryMode_off ? INFINITE : memory.getWait(100);
+		MsgWaitForMultipleObjects(1, &m_imeMemoryEvent, FALSE, wait, QS_ALLINPUT);
+		MSG msg;
+		while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+			DispatchMessage(&msg);
+	}
+	if (hook)
+		UnhookWinEvent(hook);
+}
+
 // rawinput for 複数キーボード
 /*
 int Engine::getUnitID()
@@ -1620,6 +1694,11 @@ void Engine::injectInputIn(KEYBOARD_INPUT_DATA *i_kid)
 
 void Engine::injectInputOut(KEYBOARD_INPUT_DATA *i_kid)
 {
+	// ImeMemory tells the user's switching of the IME by the keys sent to Windows
+	if (m_imeKeyDetector.feed(i_kid->MakeCode, !!(i_kid->Flags & KEYBOARD_INPUT_DATA::E0),
+							  !!(i_kid->Flags & KEYBOARD_INPUT_DATA::E1), !!(i_kid->Flags & KEYBOARD_INPUT_DATA::BREAK)))
+		m_imeActivity.noteImeKey();
+
 	if ((i_kid->Flags & KEYBOARD_INPUT_DATA::E1) && (i_kid->MakeCode < 0x0A))
 	{
 		INPUT kid[2];
@@ -4865,6 +4944,12 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	  m_comboAllKeysDownTime(0),
 	  m_comboAllKeysDown(false),
 	  m_comboZeroLatencyActive(false),
+	  m_imeMemoryThreadHandle(NULL),
+	  m_imeMemoryThreadId(0),
+	  m_imeMemoryEvent(NULL),
+	  m_doImeMemoryForceTerminate(false),
+	  m_imeMemoryMode(ImeMemoryMode_off),
+	  m_isSessionLocked(false),
 	  m_textSelectionThreadHandle(NULL),
 	  m_textSelectionThreadId(0),
 	  m_textSelectionRequestEvent(NULL),
@@ -4980,8 +5065,10 @@ Engine::Engine(tomsgstream &i_log, int i_keyboard_hook, int i_mouse_hook, int i_
 	// create event for sync
 	CHECK_TRUE(m_eSync = CreateEvent(NULL, FALSE, FALSE, NULL));
 	// create named pipe for &SetImeString
+	m_hookPipeFailedHwnd = NULL;
+	m_hookPipeFailedTick = 0;
 	m_hookPipe = CreateNamedPipe(addSessionId(HOOK_PIPE_NAME).c_str(),
-								 PIPE_ACCESS_OUTBOUND,
+								 PIPE_ACCESS_OUTBOUND | FILE_FLAG_OVERLAPPED,
 								 PIPE_TYPE_BYTE, 1,
 								 0, 0, 0, NULL);
 
@@ -5273,6 +5360,11 @@ void Engine::start()
 	CHECK_TRUE(m_textSelectionDoneEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
 	CHECK_TRUE(m_textSelectionThreadHandle = (HANDLE)_beginthreadex(NULL, 0, textSelectionWorker, this, 0, &m_textSelectionThreadId));
 
+	// IME memory worker (def option ImeMemory). It waits for m_imeMemoryEvent while the option is off.
+	m_doImeMemoryForceTerminate = false;
+	CHECK_TRUE(m_imeMemoryEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
+	CHECK_TRUE(m_imeMemoryThreadHandle = (HANDLE)_beginthreadex(NULL, 0, imeMemoryWorker, this, 0, &m_imeMemoryThreadId));
+
 	// for CheckModifier thread
 	CHECK_TRUE(m_threadCheckModifierEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
 	CHECK_TRUE(m_interruptThreadCheckModifierEvent = CreateEvent(NULL, FALSE, FALSE, NULL));
@@ -5407,6 +5499,17 @@ void Engine::stop()
 			m_textSelectionThreadHandle = NULL;
 		}
 	}
+	if (m_imeMemoryThreadHandle)
+	{
+		m_doImeMemoryForceTerminate = true;
+		SetEvent(m_imeMemoryEvent);
+		// each message to an application times out in 100 ms; the same precaution as above
+		if (WaitForSingleObject(m_imeMemoryThreadHandle, 1500) == WAIT_OBJECT_0)
+		{
+			CloseHandle(m_imeMemoryThreadHandle);
+			m_imeMemoryThreadHandle = NULL;
+		}
+	}
 
 	if (m_threadEvent)
 	{
@@ -5504,6 +5607,11 @@ void Engine::stop()
 	if (m_comboStartEvent)   { CloseHandle(m_comboStartEvent);   m_comboStartEvent   = NULL; }
 	if (m_comboCancelEvent)  { CloseHandle(m_comboCancelEvent);  m_comboCancelEvent  = NULL; }
 	if (m_comboExpiredEvent) { CloseHandle(m_comboExpiredEvent); m_comboExpiredEvent = NULL; }
+	if (!m_imeMemoryThreadHandle && m_imeMemoryEvent)
+	{
+		CloseHandle(m_imeMemoryEvent);
+		m_imeMemoryEvent = NULL;
+	}
 	if (!m_textSelectionThreadHandle) // NULL unless the worker was left running by stop()
 	{
 		if (m_textSelectionRequestEvent) { CloseHandle(m_textSelectionRequestEvent); m_textSelectionRequestEvent = NULL; }
@@ -5817,6 +5925,10 @@ bool Engine::setSetting(Setting *i_setting)
 	g_hookDataExe->m_BlinkTimeOff = m_setting->m_BlinkTimeOff;
 	g_hookDataExe->m_BlinkTimeOn = m_setting->m_BlinkTimeOn;
 	g_hookDataExe->m_UseTSF = m_setting->m_UseTSF;
+
+	InterlockedExchange(&m_imeMemoryMode, m_setting->m_ImeMemory);
+	if (m_imeMemoryEvent)
+		SetEvent(m_imeMemoryEvent);
 
 	if (m_currentFocusOfThread)
 	{
