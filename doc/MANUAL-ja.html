@@ -1873,7 +1873,7 @@
 <dd class="d1">
 	<div>
 		<p>2026/12/XX 4.35 </p>
-		<p><b>概要</b><br>4.34で入った、モディファイヤキーを押し直すタイミングの不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある、以前からの不具合を修正しました。</p>
+		<p><b>概要</b><br>Windowsの入力言語によってキーの割り当てを変えられるモディファイヤ HKL0- から HKL7- と、ウィンドウごとにIMEの状態を覚える <code>def option ImeMemory</code> を追加しました。4.34で入った、モディファイヤキーを押し直すタイミングの不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある不具合と、&amp;SetImeString でアプリが異常終了したり「のどか」が止まったりすることがある不具合という、以前からの不具合を修正しました。</p>
 
     <h4>(1) モディファイヤキーの押し直しを待つように修正</h4>
     <p>4.34で、アクションが離したモディファイヤキーを、キーを離したときにすぐ押し直すようにしたため、Ctrlの2回押しで起動するアプリ(Cliborなど)が誤って起動することがありました。例えば、Ctrl+DにDeleteを割り当てていると、Ctrlを押したままDを押して離し、続けてCtrlを離したときに、Ctrlの2回押しと判定されていました。</p>
@@ -1884,7 +1884,7 @@
     <p>ダミーを、仮想キーが割り当てられていないキー(スキャンコード0x74)に変更しました。文字は入力されず、IMEの状態や入力言語も変わりません。</p>
 
     <h4>(3) 入力言語を示すモディファイヤ HKL0- から HKL7- の追加</h4>
-    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。設定例は contrib の input-locale-sample.nodoka です。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
 
     <h4>(4) ウィンドウごとのIMEの状態の記憶</h4>
     <p>ウィンドウを切り替えて戻ったときに、IMEのON/OFFと入力モードを元に戻せるようにしました。<code>def option ImeMemory = window</code> でウィンドウごとに覚え、<code>carry</code> で直前の状態を引き継ぎます。既定では動作しません。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_ImeMemory">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
