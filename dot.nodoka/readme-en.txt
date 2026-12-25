@@ -47,7 +47,7 @@ From the page below, download and install the x64 or x86 file according to your 
 
 Then restart Windows. Running the setup while Nodoka is not running helps prevent installation failure.
 
-Run either `nodoka-4.34_sample_setup.exe` (trial version) or `nodoka-4.34_setup.exe` (full version) with administrator privileges.
+Run either `nodoka-4.35_sample_setup.exe` (trial version) or `nodoka-4.35_setup.exe` (full version) with administrator privileges.
 
 The device driver is installed during setup. A confirmation dialog may appear if necessary.
 

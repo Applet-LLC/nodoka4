@@ -42,7 +42,7 @@ https://appletllc.com/ appletllc@gmail.com 2026-12-16
 
 　　ここで、Windowsを再起動してください。のどかが起動していない状態で、setupを実行することで、インストールが失敗することを防ぎます。
 　　
-　　setupファイルであるnodoka-4.34_sample_setup.exe (試用版), nodoka-4.34_setup.exe (正式版)のいずれかを管理者権限で実行してください。
+　　setupファイルであるnodoka-4.35_sample_setup.exe (試用版), nodoka-4.35_setup.exe (正式版)のいずれかを管理者権限で実行してください。
 
 　　デバイスドライバは、setup実行時にインストールされます。必要に応じてインストール確認のダイアログが表示されます。
 　　またファイルのインストールが終わると、再起動を要求されるので、再起動してください。
