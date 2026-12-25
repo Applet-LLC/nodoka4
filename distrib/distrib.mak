@@ -161,6 +161,7 @@ DISTRIB_CONTRIBS =								\
 		..\contrib\ime.nodoka					\
 		..\contrib\cursor.nodoka				\
 		..\contrib\no_badusb.nodoka				\
+		..\contrib\input-locale-sample.nodoka	\
 
 DISTRIB_TS4NODOKA =								\
 		..\ts4nodoka\thumbsense.nodoka			\

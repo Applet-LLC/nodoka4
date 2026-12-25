@@ -8,6 +8,7 @@
 #include "..\nodoka\misc.h"
 
 #include "..\nodoka\hook.h"
+#include "..\nodoka\hookpipe.h"
 #include "..\nodoka\stringtool.h"
 #include "..\nodoka\nodoka.h"
 #include "..\nodoka\rawinput.h"
@@ -710,54 +711,27 @@ static void funcSetImeStatus(HWND i_hwnd, int i_status)
 static void funcSetImeString(HWND i_hwnd, int i_size)
 {
 #if defined(_WINNT)
-	_TCHAR *buf = new _TCHAR(i_size);
-	DWORD len = 0;
-	_TCHAR ImeDesc[GANA_MAX_ATOM_LENGTH];
-	UINT ImeDescLen;
-	DWORD error;
-	DWORD denom = 1;
-	HANDLE hPipe = CreateFile(addSessionId(HOOK_PIPE_NAME).c_str(), GENERIC_READ,
-							  FILE_SHARE_READ, (SECURITY_ATTRIBUTES *)NULL,
-							  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, (HANDLE)NULL);
-	error = ReadFile(hPipe, buf, i_size, &len, NULL);
-	CloseHandle(hPipe);
+	_TCHAR *buf = receiveFromHookPipe(addSessionId(HOOK_PIPE_NAME).c_str(), i_size);
+	if (!buf)
+		return;
 
-	ImeDescLen = ImmGetDescription(GetKeyboardLayout(0),
-								   ImeDesc, sizeof(ImeDesc));
+	_TCHAR ImeDesc[GANA_MAX_ATOM_LENGTH] = _T("");
+	DWORD denom = 1;
+	UINT ImeDescLen = ImmGetDescription(GetKeyboardLayout(0), ImeDesc, NUMBER_OF(ImeDesc));
 	if (_tcsncmp(ImeDesc, _T("SKKIME"), ImeDescLen) > 0)
 		denom = sizeof(_TCHAR);
 
 	HIMC hIMC = ImmGetContext(i_hwnd);
-	if (hIMC == INVALID_HANDLE_VALUE)
-		return;
-
-	int status = ImmGetOpenStatus(hIMC);
-
-#if 0
-	if(isXP() == FALSE)
+	if (hIMC)
 	{
-		// Vista以降
-		DWORD nSize = ImmGetCompositionString(hIMC, GCS_COMPSTR, NULL, 0);
-		if(nSize)
-		{
-			_TCHAR *buf2 = new _TCHAR(nSize);
-			ImmGetCompositionString(hIMC, GCS_COMPSTR, buf2, nSize);
-			ImmSetCompositionString(hIMC, SCS_SETSTR, buf2, nSize, NULL, 0);
-			ImmSetCompositionString(hIMC, SCS_SETSTR, buf, len / denom, NULL, 0);
-			delete buf;
-			delete buf2;
-		}
+		int status = ImmGetOpenStatus(hIMC);
+		ImmSetCompositionString(hIMC, SCS_SETSTR, buf, i_size / denom, NULL, 0);
+		ImmNotifyIME(hIMC, NI_COMPOSITIONSTR, CPS_COMPLETE, 0);
+		if (!status)
+			ImmSetOpenStatus(hIMC, status);
+		ImmReleaseContext(i_hwnd, hIMC);
 	}
-	else
-#endif
-	{
-		ImmSetCompositionString(hIMC, SCS_SETSTR, buf, len / denom, NULL, 0);
-		delete buf;
-	}
-	ImmNotifyIME(hIMC, NI_COMPOSITIONSTR, CPS_COMPLETE, 0);
-	if (!status)
-		ImmSetOpenStatus(hIMC, status);
-	ImmReleaseContext(i_hwnd, hIMC);
+	delete[] buf;
 #endif // _WINNT
 }
 

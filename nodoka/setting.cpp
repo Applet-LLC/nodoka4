@@ -520,6 +520,94 @@ void SettingLoader::load_DEFINE_SUBSTITUTE()
 		m_setting->m_keyboard.addSubstitute(*i, mkey);
 }
 
+// read a string value of a subkey; o_buf is always terminated, and empty on failure
+static bool readSubKeyString(HKEY i_parent, const _TCHAR *i_subKey, const _TCHAR *i_name, _TCHAR *o_buf, DWORD i_count)
+{
+	o_buf[0] = _T('\0');
+	HKEY hKey;
+	if (RegOpenKeyEx(i_parent, i_subKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+		return false;
+	DWORD type = 0;
+	DWORD cb = (i_count - 1) * sizeof(_TCHAR); // the value may lack a terminator
+	LONG r = RegQueryValueEx(hKey, i_name, NULL, &type, reinterpret_cast<LPBYTE>(o_buf), &cb);
+	RegCloseKey(hKey);
+	if (r != ERROR_SUCCESS || type != REG_SZ)
+		cb = 0;
+	o_buf[cb / sizeof(_TCHAR)] = _T('\0');
+	return o_buf[0] != _T('\0');
+}
+
+// name of an input locale identifier (HKL), for the log only
+static tstring getInputLocaleName(DWORD i_hkl)
+{
+	const DWORD langId = i_hkl & 0xffff;
+	const DWORD high = i_hkl >> 16;
+	_TCHAR buf[260] = _T("");
+	if (GetLocaleInfo(MAKELCID(langId, SORT_DEFAULT), LOCALE_SLANGUAGE, buf, NUMBER_OF(buf)) == 0)
+		buf[0] = _T('\0');
+	tstring name(buf);
+	if (high == langId) // the standard layout of the language
+		return name;
+
+	HKEY hLayouts;
+	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, _T("SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts"),
+					 0, KEY_READ, &hLayouts) != ERROR_SUCCESS)
+		return name;
+
+	// 0xE...: the HKL is the key name (IME). 0xF...: look it up by "Layout Id".
+	// Otherwise: the standard layout of the language in the high word.
+	_TCHAR klid[16] = _T("");
+	if ((high & 0xf000) == 0xe000)
+		_sntprintf_s(klid, NUMBER_OF(klid), _TRUNCATE, _T("%08X"), i_hkl);
+	else if ((high & 0xf000) == 0xf000)
+	{
+		_TCHAR key[16];
+		for (DWORD i = 0;; ++i)
+		{
+			DWORD keyLen = NUMBER_OF(key);
+			LONG r = RegEnumKeyEx(hLayouts, i, key, &keyLen, NULL, NULL, NULL, NULL);
+			if (r == ERROR_MORE_DATA)
+				continue;
+			if (r != ERROR_SUCCESS)
+				break;
+			_TCHAR id[16];
+			if (readSubKeyString(hLayouts, key, _T("Layout Id"), id, NUMBER_OF(id)) &&
+				_tcstoul(id, NULL, 16) == (high & 0x0fff))
+			{
+				_tcscpy_s(klid, NUMBER_OF(klid), key);
+				break;
+			}
+		}
+	}
+	else
+		_sntprintf_s(klid, NUMBER_OF(klid), _TRUNCATE, _T("%08X"), high);
+
+	if (klid[0] && readSubKeyString(hLayouts, klid, _T("Layout Text"), buf, NUMBER_OF(buf)))
+		name += tstring(_T(" - ")) + buf;
+	RegCloseKey(hLayouts);
+	return name;
+}
+
+// list the installed input languages as lines that can be copied to the setting file
+static void logInstalledInputLocales(tostream &i_log)
+{
+	i_log << _T("* InputLocale: installed input languages. Copy the lines you need (HKL0 to HKL7).") << std::endl;
+	int count = GetKeyboardLayoutList(0, NULL);
+	if (count <= 0)
+		return;
+	std::vector<HKL> list(count);
+	count = GetKeyboardLayoutList(count, &list[0]);
+	for (int i = 0; i < count; ++i)
+	{
+		const DWORD hkl = static_cast<DWORD>(reinterpret_cast<DWORD_PTR>(list[i]));
+		_TCHAR line[128];
+		_sntprintf_s(line, NUMBER_OF(line), _TRUNCATE,
+					 _T("def option InputLocale = HKL%d 0x%08X\t# language ID: 0x%04X, "),
+					 (i + 1) % 8, hkl, hkl & 0xffff);
+		i_log << line << getInputLocaleName(hkl) << std::endl;
+	}
+}
+
 // <DEFINE_OPTION>
 void SettingLoader::load_DEFINE_OPTION()
 {
@@ -756,6 +844,57 @@ void SettingLoader::load_DEFINE_OPTION()
 		m_setting->m_keyState[(m_UnitId * 1024) + (m_flags * 256) + m_scan].delayA = m_DelayA;
 		m_setting->m_keyState[(m_UnitId * 1024) + (m_flags * 256) + m_scan].delayB = m_DelayB;
 		m_setting->m_keyState[(m_UnitId * 1024) + (m_flags * 256) + m_scan].delayI = 0; // 未実装
+	}
+	else if (*t == _T("InputLocale"))
+	{
+		if (*getToken() != _T("="))
+		{
+			throw ErrorMessage()
+				<< _T("there must be `=' after `def option InputLocale'.");
+		}
+		if (!m_setting->m_UseInputLocale)
+		{
+			m_setting->m_UseInputLocale = true;
+			if (m_log && m_soLog)
+			{
+				Acquire a(m_soLog);
+				logInstalledInputLocales(*m_log);
+			}
+		}
+
+		// HKL0 to HKL7, or 0 to 7
+		Token *t1 = getToken();
+		int index = -1;
+		if (t1->isNumber())
+			index = t1->getNumber();
+		else
+			for (int i = 0; i < 8; ++i)
+			{
+				_TCHAR name[8];
+				_sntprintf_s(name, NUMBER_OF(name), _TRUNCATE, _T("HKL%d"), i);
+				if (*t1 == name)
+					index = i;
+			}
+		if (index < 0 || 7 < index)
+			throw ErrorMessage() << _T("`") << *t1 << _T("': invalid number. Use HKL0 to HKL7.");
+
+		// 0 (matches nothing), 0xXXXX (language ID) or 0xXXXXXXXX (HKL).
+		// Token::getNumber() is a signed int and clamps 0xF0010409 etc., so parse the text again.
+		Token *t2 = getToken();
+		tstringstream ss;
+		ss << *t2;
+		const tstring text(ss.str());
+		const DWORD value = t2->isNumber() ? _tcstoul(text.c_str(), NULL, 16) : 0;
+		const bool isHex = text.size() > 2 && text[0] == _T('0') && (text[1] == _T('x') || text[1] == _T('X'));
+		const size_t digits = isHex ? text.size() - 2 : 0;
+		if (!t2->isNumber() || (value != 0 && digits != 4 && digits != 8) || (value == 0 && t2->getNumber() != 0))
+			throw ErrorMessage() << _T("`") << *t2
+								 << _T("': invalid input language. Use 0xXXXX (language ID), 0xXXXXXXXX (HKL) or 0.");
+		m_setting->m_inputLocale[index].m_value = value;
+		m_setting->m_inputLocale[index].m_languageOnly = (digits == 4);
+		if (digits == 8 && value != 0 && (value >> 16) == 0)
+			throw WarningMessage() << _T("`") << *t2
+								   << _T("' looks like a registry key name (KLID), not an HKL. It matches no input language.");
 	}
 	else if (*t == _T("UseDoublePress"))
 	{
@@ -1418,6 +1557,16 @@ void SettingLoader::load_DEFINE_OPTION()
 		if (m_setting->m_ComboOverlapRatio < 0 || m_setting->m_ComboOverlapRatio > 100)
 			throw ErrorMessage() << _T("ComboOverlapRatio must be 0-100.");
 	}
+	else if (*t == _T("ImeMemory"))
+	{
+		if (*getToken() != _T("="))
+			throw ErrorMessage() << _T("there must be `=' after `def option ImeMemory'.");
+		Token *val = getToken();
+		if      (*val == _T("off"))    m_setting->m_ImeMemory = ImeMemoryMode_off;
+		else if (*val == _T("window")) m_setting->m_ImeMemory = ImeMemoryMode_window;
+		else if (*val == _T("carry"))  m_setting->m_ImeMemory = ImeMemoryMode_carry;
+		else throw ErrorMessage() << _T("ImeMemory: expected off/window/carry.");
+	}
 	else if (*t == _T("ComboNestedAlwaysMatch"))
 	{
 		if (*getToken() != _T("="))
@@ -1570,6 +1719,14 @@ continue_loop:
 				{_T("IJ-"), Modifier::Type_Native},
 				{_T("DP-"), Modifier::Type_DP},
 				{_T("SEL-"), Modifier::Type_TextSelected},
+				{_T("HKL0-"), Modifier::Type_InputLocale0},
+				{_T("HKL1-"), Modifier::Type_InputLocale1},
+				{_T("HKL2-"), Modifier::Type_InputLocale2},
+				{_T("HKL3-"), Modifier::Type_InputLocale3},
+				{_T("HKL4-"), Modifier::Type_InputLocale4},
+				{_T("HKL5-"), Modifier::Type_InputLocale5},
+				{_T("HKL6-"), Modifier::Type_InputLocale6},
+				{_T("HKL7-"), Modifier::Type_InputLocale7},
 			};
 
 		for (int i = 0; i < NUMBER_OF(map); ++i)
@@ -2969,6 +3126,8 @@ void SettingLoader::load(const tstringi &i_filename)
 				_T("K4-"), _T("K5-"), _T("K6-"), _T("K7-"),
 				_T("IH-"), _T("IK-"), _T("IJ-"), _T("IW-"), _T("DP-"), // <ASSIGN_MODIFIER>
 				_T("SEL-"),                                             // <ASSIGN_MODIFIER>
+				_T("HKL0-"), _T("HKL1-"), _T("HKL2-"), _T("HKL3-"),     // <ASSIGN_MODIFIER>
+				_T("HKL4-"), _T("HKL5-"), _T("HKL6-"), _T("HKL7-"),
 			};
 		m_prefixes = new std::vector<tstringi>;
 		for (size_t i = 0; i < NUMBER_OF(prefixes); ++i)

@@ -23,7 +23,7 @@
 #		   "MAX-", "MIN-", "MMAX-", "MMIN-",
 #		   "T-", "TS-",
 #		   "TL-", "TLS-",
-#		   "TR-", "TRS-", "SEL-",
+#		   "TR-", "TRS-", "SEL-", /HKL[0-7]-/,
 #		   /L[0-9]/, "U-" and "D-"
 #		   are specified with "*"
 #		2. all other modifiers are specified with "~"
@@ -168,7 +168,11 @@
 
 	<DEFINE_OPTION>
 		: "option" "KL-" "=" <bool>
+		| "option" "ImeMemory" "=" ( "off" | "window" | "carry" )
 		| "option" "delay-of" "!!!" "=" <number>
+		| "option" "InputLocale" "=" /HKL[0-7]/ <INPUT_LOCALE>
+	<INPUT_LOCALE> : <number>	# 0xXXXXXXXX (HKL), 0xXXXX (language ID)
+					# or 0 (matches nothing)
 
 #
 # KEYMAP DEFINITION
@@ -217,6 +221,7 @@
 		| "TR-"		# if finger on touchpad Right Area
 		| "TRS-"	# same as "TR-" except for sticky up to release all keys
 		| "SEL-"	# if text is selected in the focused control
+		| /HKL[0-7]-/	# if the input language matches "def option InputLocale"
 		| /M[0-9]/	# user defined modifier
 		| /L[0-9]/	# user defined lock
 

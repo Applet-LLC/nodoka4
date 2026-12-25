@@ -228,6 +228,14 @@ public:
 		Type_Native,	/// &lt;ASSIGN_MODIFIER&gt;
 		Type_DP,		/// &lt;ASSIGN_MODIFIER&gt;
 		Type_TextSelected, /// &lt;ASSIGN_MODIFIER&gt; フォーカス中コントロールでテキストが範囲選択中か (SEL-)
+		Type_InputLocale0, /// &lt;ASSIGN_MODIFIER&gt; 入力言語が def option InputLocale の HKLn と一致 (HKL0- .. HKL7-)
+		Type_InputLocale1, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale2, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale3, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale4, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale5, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale6, /// &lt;ASSIGN_MODIFIER&gt;
+		Type_InputLocale7, /// &lt;ASSIGN_MODIFIER&gt;
 		Type_ASSIGN,	///
 
 		Type_end = Type_ASSIGN ///

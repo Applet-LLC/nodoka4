@@ -193,6 +193,7 @@
     <ClCompile Include="..\nodoka\fixscancodemap.cpp" />
     <ClCompile Include="..\nodoka\focus.cpp" />
     <ClCompile Include="..\nodoka\function.cpp" />
+    <ClCompile Include="..\nodoka\imememory.cpp" />
     <ClCompile Include="..\nodoka\keyboard.cpp" />
     <ClCompile Include="..\nodoka\keymap.cpp" />
     <ClCompile Include="..\nodoka\layoutmanager.cpp" />
@@ -221,6 +222,7 @@
     <ClInclude Include="..\nodoka\fixscancodemap.h" />
     <ClInclude Include="..\nodoka\focus.h" />
     <ClInclude Include="..\nodoka\function.h" />
+    <ClInclude Include="..\nodoka\imememory.h" />
     <ClInclude Include="..\nodoka\functions.h" />
     <ClInclude Include="..\nodoka\hook.h" />
     <ClInclude Include="..\nodoka\hookdata.h" />

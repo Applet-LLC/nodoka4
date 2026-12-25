@@ -282,6 +282,14 @@
 					<li><font face="ＭＳ Ｐゴシック">ログウィンドウでは、選択状態が変わったときに <code>* SEL: ...</code> の行が出ます。動かないときの手がかりにしてください。</font></li>
 				</ul>
 				</ul>
+				<p class="auto-style4">■ 
+				<a name="HKL-Modifier">入力言語を示すモディファイヤ</a></p>
+				<ul>
+					<li><code><font face="ＭＳ Ｐゴシック"><a name="HKL">HKL0-からHKL7-</a></font></code><font face="ＭＳ Ｐゴシック">
+				は、フォーカスのあるウィンドウの入力言語が、def option InputLocale で指定したものと一致していることを表します。<br>
+				def option InputLocale の行が無ければ、オンになりません。どの指定にも一致しない入力言語のときは、HKL0- を含め、どれもオンになりません。
+				詳細については、<a target="MANUAL" href="#def_option_InputLocale">def option InputLocale</a>の説明をご覧ください。</font></li>
+				</ul>
 				<p><font face="ＭＳ Ｐゴシック"><br></font>
 			</div>
 			  <dt class="h3"><font face="ＭＳ Ｐゴシック"><a name="ignoreModifier">
@@ -1707,6 +1715,7 @@ def option TapHoldQuickTapTerm = 120           # 0=無効、デフォルト 0
 				&amp;SendText</a>(&quot;こ&quot;)</font></p>
 
 			  <p><font face="ＭＳ Ｐゴシック">かな入力時には、&quot;こ&quot;が、ローマ字入力時には&quot;あ&quot;が入力されるようになります。</font></p>
+			  <p><font face="ＭＳ Ｐゴシック">制限事項として、最近のMicrosoft IMEでは、かな入力とローマ字入力を切り替えても、その違いが「のどか」に伝わらず、KL- で正しく見分けられないことがあります。<a href="#def_option_UseTSF">def option UseTSF</a> を変えても、解消しないことがあります。</font></p>
 				<p><font face="ＭＳ Ｐゴシック">
 				もし、ローマ字かな変換入力モードと、かな直接入力モードを 他のキーで切り替えたい場合には、<a href="#function_VK">&amp;VK</a>(0x15)を 
 				お使いください。<br>
@@ -2477,6 +2486,37 @@ def option TapHoldQuickTapTerm = 120           # 0=無効、デフォルト 0
 		    </dd>
 
 			<dt class="h3"><font face="ＭＳ Ｐゴシック">
+			<a name="def_option_ImeMemory">オプション　ウィンドウごとのIMEの状態の記憶</a></font><dd class="d3">
+			<div>
+			  <font face="ＭＳ Ｐゴシック">ウィンドウを切り替えたときの、IMEのON/OFFと入力モード(ひらがな、全角カタカナなど)の扱いを指定します。</font><p class="sample">
+			  <font SIZE="2" face="ＭＳ ゴシック">def option ImeMemory = window</font></p>
+			  <ul>
+				<li>off: 何もしません(デフォルト)。</li>
+				<li>window: ウィンドウごとに状態を覚え、そのウィンドウに戻ったときに元へ戻します。</li>
+				<li>carry: 最後に選んだ状態を、次に切り替えたウィンドウにも引き継ぎます。</li>
+			  </ul>
+			  <p>使用上の注意は、次のとおりです。</p>
+			  <ul>
+				<li>覚える単位は、トップレベルのウィンドウです。同じウィンドウの中のタブは区別しません。「のどか」を終了すると忘れます。設定を読み直して指定が変わったときも忘れます。</li>
+				<li>ウィンドウを切り替えた直後の約0.2秒(長いときは約0.5秒)は、前のウィンドウの状態で文字が入力されることがあります。</li>
+				<li>ウィンドウを切り替えた直後に、半角/全角などのIMEを切り替えるキーを押したときは、そのキーの操作を優先し、元の状態へは戻しません。ただし、Windowsが前のウィンドウの状態を写す時間と重なると、押した結果が残らないことがあります。これは「のどか」を使わないときにも起こります。そのときは、もう一度押してください。</li>
+				<li>ローマ字入力とかな入力の違いは、覚えません。設定も変更しません。どちらで入力しているかを、「のどか」から正しく見分けられないことがあるためです。</li>
+				<li>タスクバー、スタートメニュー、検索を開いて同じウィンドウに戻ったときは、切り替えとみなしません。</li>
+				<li>IMEの状態を読み取れないウィンドウ(「のどか」より高い権限で動くアプリなど)では、何もしません。</li>
+				<li>アプリが状態の変更を受け付けないときは、4回試してから、そのウィンドウの状態のままにします。</li>
+				<li>「のどか」の一時停止中と、画面のロック中は、動作しません。</li>
+				<li>ログウィンドウの詳細表示では、状態を戻したときと覚えたときに <code>* ImeMemory: ...</code> の行が出ます。</li>
+			  </ul>
+			  <p>Windowsの「アプリ ウィンドウごとに異なる入力方式を設定する」は、オンでもオフでも使えます。Windowsのこの設定は、日本語と英語のような入力方式の切り替えを、ウィンドウごとに分けるかどうかを決めるものです。def option ImeMemory は、IMEのON/OFFと入力モードだけを扱い、入力方式は切り替えません。</p>
+			  <ul>
+				<li>入力方式が1つだけの場合や、どのウィンドウでも同じ入力方式を使う場合は、オフ(Windowsのデフォルト)のままで構いません。</li>
+				<li>入力方式もウィンドウごとに分けたい場合は、オンにしてください。</li>
+			  </ul>
+			  <p>この設定は、Windows 11 では、[設定]-[時刻と言語]-[入力]-[キーボードの詳細設定]-[アプリ ウィンドウごとに異なる入力方式を設定する] のチェックボックスです。</p>
+			</div>
+		    </dd>
+
+			<dt class="h3"><font face="ＭＳ Ｐゴシック">
 			<a name="def_option_UnitID">オプション　複数キーボード対応(従来版)</a></font><dd class="d3">
 			<div>
 			  <font face="ＭＳ Ｐゴシック">def option UnitIDを使用すると複数キーボードに対応し、モディファイヤーK0-からK7-が使用可能となります。</font><p>
@@ -2683,6 +2723,43 @@ def option UnitID = K2 ExtraInfo 0x56780000</p>
 
 			  <p><font face="ＭＳ Ｐゴシック">・DeviceIdModeには、USBポートが異なると別の値になる <code>DeviceInstanceId mode</code>(既定)と、同一製品ならUSBポートによらず同じ値になる <code>HardwareId mode</code> の2種類があり、kbdaddid.sys側の設定で切り替えます。切り替えた場合は、ExtraInfo値が変わるため、上記の手順でキーボードを検出し直し、<code>def option UnitID</code> の記述を更新してください。</font></p>
 			  <p><font face="ＭＳ Ｐゴシック">・未定義のはずなのにExtraInfoの表示が無い場合は、kbdaddid側のフォールバック処理が働いている可能性があります。その場合は、kbdaddid付属の検証ツール(DriverTestApp.exe)で実際のExtraInfo値をご確認ください。</font></p>
+			</div>
+		    </dd>
+
+			<dt class="h3"><font face="ＭＳ Ｐゴシック">
+			<a name="def_option_InputLocale">オプション　入力言語によるキー割り当ての切り替え</a></font><dd class="d3">
+			<div>
+			  <font face="ＭＳ Ｐゴシック">def option InputLocale を使用すると、フォーカスのあるウィンドウの、Windowsの入力言語(キーボードレイアウト)を示すモディファイヤー HKL0- から HKL7- が使用可能となります。</font>
+			  <p>まず、設定ファイルに次の行を書いて、設定を再読み込みさせてください。0 は、どの入力言語にも一致しない値です。</p>
+			  <p class="sample"><font SIZE="2" face="ＭＳ ゴシック">def option InputLocale = HKL1 0</font></p>
+			  <p>PCに入っている入力言語の一覧が、そのまま設定に使える行として、ログウィンドウに表示されます。</p>
+			  <p class="sample">* InputLocale: installed input languages. Copy the lines you need (HKL0 to HKL7).<br>
+				def option InputLocale = HKL1 0x04110411	# language ID: 0x0411, 日本語 (日本)<br>
+				def option InputLocale = HKL2 0x04090409	# language ID: 0x0409, 英語 (米国)</p>
+			  <p>必要な行を設定ファイルにコピーして、使いたい番号(HKL0 から HKL7)に直します。値の書き方は、次の2通りです。必ず 0x を付けた16進数で書きます。</p>
+			  <ul>
+				<li>8桁(例 0x04110411): 入力ロケール識別子(HKL)。言語とレイアウトの両方が同じときに一致します。</li>
+				<li>4桁(例 0x0409): 言語ID。その言語の、すべてのレイアウトに一致します。</li>
+			  </ul>
+			  <p class="sample"><font SIZE="2" face="ＭＳ ゴシック">def option InputLocale = HKL1 0x0411&nbsp;&nbsp; # 日本語<br>
+				def option InputLocale = HKL2 0x0409&nbsp;&nbsp; # 英語(米国)<br>
+				key S-_2 = A<br>
+				key HKL2-S-_2 = B</font></p>
+			  <ul>
+				<li>どの行にも合わない入力言語のときは、HKL0- から HKL7- のどれもオンになりません。HKL0- も、ほかの番号と同じ扱いです。</li>
+				<li>同じ番号を2回書くと、後の行が有効になります。</li>
+				<li>入力言語は、キー入力のたびに調べます。def option InputLocale の行が無ければ、調べません。</li>
+				<li>00000411 のような、レジストリのキー名(KLID)は、HKLとは別のものなので使えません。</li>
+				<li>0xF0 で始まる HKL の値は、PCによって変わることがあります。別のPCで使うときは、ログの一覧で確かめてください。</li>
+				<li>割り当てたキーを押したまま入力言語を切り替えると、そのキーを離したときに、切り替えた後の割り当てが使われます。切り替えは、キーを離してから行ってください。</li>
+				<li>def subst (104on109.nodoka、109on104.nodoka など)は、入力言語にかかわらず全体に効くため、入力言語による切り替えには使えません。キーの刻印どおりに入力するための設定例が、contrib の input-locale-sample.nodoka にあります。</li>
+			  </ul>
+			  <p>Windowsの「アプリ ウィンドウごとに異なる入力方式を設定する」は、オンでもオフでも使えます。「のどか」は、フォーカスのあるウィンドウの入力言語を調べるので、どちらでも、そのときの入力言語に合った割り当てになります。使い方に合わせて選んでください。</p>
+			  <ul>
+				<li>オフ(Windowsのデフォルト): 入力言語を切り替えると、ほかのウィンドウの入力言語も変わります。どのウィンドウでも同じ入力言語を使う場合に向いています。迷ったときは、オフのままで構いません。</li>
+				<li>オン: 入力言語をウィンドウごとに覚えます。ウィンドウを切り替えると入力言語が変わり、HKL0- から HKL7- も、それに合わせて変わります。アプリによって日本語と英語を使い分ける場合に向いています。</li>
+			  </ul>
+			  <p>この設定は、Windows 11 では、[設定]-[時刻と言語]-[入力]-[キーボードの詳細設定]-[アプリ ウィンドウごとに異なる入力方式を設定する] のチェックボックスです。</p>
 			</div>
 		    </dd>
 
@@ -4380,6 +4457,10 @@ def option UnitID = K2 ExtraInfo 0x56780000</p>
 			  <p><font face="ＭＳ Ｐゴシック">IME を経由して </font> <code><em>
 				<font face="ＭＳ Ｐゴシック">text</font></em></code><font face="ＭＳ Ｐゴシック"> <a href="#string">
 				文字列</a> を入力します。 実際の動作については、使用されているIMEによって挙動は異なります。</font></p>
+			  <p>長さは4096文字までです。アプリが0.5秒以内に文字列を受け取らないときは、入力をあきらめ、ログウィンドウに表示します。「のどか」のDLLが読み込まれないアプリでは入力できません。</p>
+			  <p>ウィンドウやIMEを切り替えた直後にうまく入力されないときは、次のように <a href="#function_Wait">&amp;Wait</a> で少し待ってから入力してください。待っている間は、キーを入力できません。</p>
+			  <p class="sample">
+			  <font face="ＭＳ ゴシック">key C-F8 = &amp;Wait(200) &amp;SetImeString("おはようございます")</font></p>
 			</div>
 			
 		    <dt class="h3"><a name="function_ShellExecute"><code>

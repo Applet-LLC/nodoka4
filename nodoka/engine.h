@@ -262,6 +262,8 @@ private:
 						  sizeof(NODOKA2_EVENT) * (NODOKA2_BATCH_MAX - 1)];
 	} m_v2Out;			  /** GET_EVENTS のバッチ受信バッファ */
 	HANDLE m_hookPipe;	/// named pipe for &SetImeString
+	HWND m_hookPipeFailedHwnd;  /// the window that did not fetch the text
+	DWORD m_hookPipeFailedTick; /// and when (GetTickCount())
 	HMODULE m_sts4nodoka; /// DLL module for ThumbSense
 	HMODULE m_cts4nodoka; /// DLL module for ThumbSense
 	HMODULE m_ats4nodoka; /// DLL module for ThumbSense
@@ -337,6 +339,17 @@ private:
 	std::map<Key*, DWORD> m_comboKeyDownTimes; ///< per-key press timestamps for overlap ratio calc
 	bool m_comboZeroLatencyActive;   ///< true when key1 was output immediately in zero-latency mode
 
+	// IME state of each window (def option ImeMemory). The worker sends messages to other
+	// applications, so it must never do that while it holds m_cs.
+	HANDLE   m_imeMemoryThreadHandle;
+	unsigned m_imeMemoryThreadId;
+	HANDLE   m_imeMemoryEvent;                   ///< auto-reset: the mode changed, or terminate
+	bool volatile m_doImeMemoryForceTerminate;
+	volatile LONG m_imeMemoryMode;               ///< ImeMemoryMode of the current setting
+	bool volatile m_isSessionLocked;
+	ImeMemoryActivity m_imeActivity;             ///< notes to the worker
+	ImeKeyDetector m_imeKeyDetector;             ///< for injectInputOut()
+
 	// Text selection detection worker (Issue #21, SEL- modifier). EM_GETSEL is tried
 	// synchronously (short SendMessageTimeout) in checkTextSelection(); when that is
 	// inconclusive, this worker asynchronously queries UI Automation so the keyboard
@@ -351,6 +364,9 @@ private:
 	DWORD m_textSelectionLastRequestTick;        ///< GetTickCount() at the last request, for re-poll throttling
 	HWND m_textSelectionCachedHwnd;              ///< HWND the cached result below was computed for
 	bool m_textSelectionCachedHasSelection;      ///< cached UI Automation detection result
+
+	DWORD m_inputLocale;                         ///< last known HKL (low 32 bits) of the focused window, 0 if none yet (InputLocale)
+	DWORD m_inputLocaleLogged;                   ///< the value last written to the log (InputLocale)
 
 	bool volatile m_isLogMode;					   /// is logging mode ?
 	bool volatile m_isEnabled;					   /// is enabled  ?
@@ -524,9 +540,16 @@ private:
 	/// check if the focused control currently has a text selection (SEL- modifier, Issue #21)
 	bool checkTextSelection();
 
+	/// set HKL0- to HKL7- from the input language of the focused window (def option InputLocale)
+	void checkInputLocale();
+
 	/// Text selection UI Automation worker thread
 	static unsigned int WINAPI textSelectionWorker(void *i_this);
 	void textSelectionWorker();
+
+	/// remembers and restores the IME state of windows (def option ImeMemory)
+	static unsigned int WINAPI imeMemoryWorker(void *i_this);
+	void imeMemoryWorker();
 
 	// rawinput for 複数キーボード
 	//		int getUnitID();
@@ -920,6 +943,9 @@ public:
 	void disable() { m_isEnabled = false; }
 	///
 	bool getIsEnabled() const { return m_isEnabled; }
+
+	/// the session was locked or unlocked
+	void setSessionLocked(bool i_isLocked) { m_isSessionLocked = i_isLocked; }
 
 	/// get current icon number
 	int getIconColorNumber() { return m_iconColorNumber; }

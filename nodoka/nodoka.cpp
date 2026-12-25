@@ -603,6 +603,7 @@ private:
 					break;
 				case WTS_SESSION_LOCK:
 					m = "WTS_SESSION_LOCK";
+					This->m_engine.setSessionLocked(true);
 					// Driver mode only: disconnect so the secure desktop gets direct
 					// keyboard pass-through, avoiding the FUS irpq race on reconnect.
 					// LL hook mode: leave remapping active — uiAccess=true lets the hook
@@ -627,6 +628,7 @@ private:
 					break;
 				case WTS_SESSION_UNLOCK:
 					m = "WTS_SESSION_UNLOCK";
+					This->m_engine.setSessionLocked(false);
 					// Driver mode only: reconnect after unlock.  SESSION_LOCKED was only
 					// set for driver mode, so this block is also driver-mode-only.
 					if (This->m_engine.m_keyboard_hook == 0)

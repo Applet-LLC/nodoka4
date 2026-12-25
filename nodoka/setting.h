@@ -10,7 +10,22 @@
 #include "parser.h"
 #include "multithread.h"
 #include "stringtool.h"
+#include "imememory.h"
 #include <set>
+
+/// def option InputLocale で指定した入力言語 1 件分
+struct input_locale_entry
+{
+	DWORD m_value;		 ///< HKL の下位 32 ビット、または言語 ID。0 はどの言語にも一致しない
+	bool m_languageOnly; ///< true なら m_value は言語 ID で、その言語のすべてのレイアウトに一致する
+
+	///
+	bool doesMatch(DWORD i_hkl) const
+	{
+		return m_value != 0 && i_hkl != 0 &&
+			   m_value == (m_languageOnly ? (i_hkl & 0xffff) : i_hkl);
+	}
+};
 
 /// this class contains all of loaded settings
 class Setting
@@ -74,8 +89,11 @@ public:
 	key_state m_keyState[8 * 4 * 256]; // 8個のキーボード x (none, E0, E1, E0E1) x 256キー
 	bool m_CheckModifier;
 	int m_CheckModifierTime;
+	ImeMemoryMode m_ImeMemory;			// ウィンドウを切り替えたときの IME の状態の扱い
 	bool m_UseTSF;
 	bool m_UseTextSelection;			// SEL- が1度でも使われていれば true (範囲選択検出を有効化)
+	bool m_UseInputLocale;				// def option InputLocale が1行でもあれば true (入力言語の検出を有効化)
+	input_locale_entry m_inputLocale[8]; // HKL0- .. HKL7- に対応する入力言語
 	int m_UseUnitID;					// rawinputによるUnitID切り替え機能有効無効
 	int m_UseKbdAddId;					// kbdaddidによるUnitID切り替え機能有効無効
 	int m_KEY_first;					// 初回設定
@@ -152,8 +170,11 @@ public:
 		  m_dragThreshold(0),
 		  m_CheckModifier(false),
 		  m_CheckModifierTime(0),
+		  m_ImeMemory(ImeMemoryMode_off),
 		  m_UseTSF(true),
 		  m_UseTextSelection(false),
+		  m_UseInputLocale(false),
+		  m_inputLocale(),
 		  m_UseUnitID(0),
 		  m_UseKbdAddId(0),
 		  m_KEY_first(1),
