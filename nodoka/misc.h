@@ -14,9 +14,9 @@
 #ifndef RETAIL
 #  define SAMPLE_REL
 #  define SAMPLE_TIME 30		// min.
-#  define VERSION "4.34_sample"
+#  define VERSION "4.35_sample"
 #else
-#  define VERSION "4.34"
+#  define VERSION "4.35"
 #endif
 
 #define YAMY_SUCCESS						0

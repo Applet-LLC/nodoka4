@@ -62,7 +62,7 @@
 			<li><font face="ＭＳ Ｐゴシック">Windows 11 25H2 以降向けの汎用キーバインディング変更ソフトです。ARM版もサポートしています。Windows 10では評価しておらず、サポート外となります。</font></li>
 			<li><font face="ＭＳ Ｐゴシック">実行ファイルには、EV署名を、またデバイスドライバにはWHQL署名を付与し、管理者権限へのアプリへの操作および、x64環境では、x86, 
 			x64両方のアプリへの操作が可能です。</font></li>
-			<li><font face="ＭＳ Ｐゴシック">「窓使いの憂鬱」Version 3.30から「のどか」Version 4.34
+			<li><font face="ＭＳ Ｐゴシック">「窓使いの憂鬱」Version 3.30から「のどか」Version 4.35
 			までの変更/修正点については、<b><a href="#HISTORY">改版履歴</a></b>を ご覧ください。</font></li>
 			<li>
 			<font face="ＭＳ Ｐゴシック"><a href="#FAQ">FAQ</a>や<a href="#BUGS">バグ</a>に出ていない情報の掲載箇所については、別途準備中です。</font></ul>
@@ -183,8 +183,8 @@
 
 			<p></p><p></p>
 		<li><b><font face="ＭＳ Ｐゴシック">アプリのインストール</font></b></font><p><font face="ＭＳ Ｐゴシック">入手された実行ファイル  
-		<span class="auto-style6">nodoka-4.34_sample_setup.exe</span>
-		(試用版), <span class="auto-style6">nodoka-4.34_setup.exe</span> (正式版)を
+		<span class="auto-style6">nodoka-4.35_sample_setup.exe</span>
+		(試用版), <span class="auto-style6">nodoka-4.35_setup.exe</span> (正式版)を
 		<strong>Administrator（管理者）</strong>権限で実行してください。しばらくすると「のどか」のインストール作業が開始され
 		、下記に示すダイアログが表示されます。(ドメインに参加している場合には、ローカルPCの管理者権限での実行が必要です。)<br>もし、「のどか」実行中の場合では、先に、「のどか」を終了させるかどうか、ダイアログによる問い合わせがあるので、OKで進めてください。&nbsp;</font></p>
 		<p><img border="0" src="setup1.jpg" width="524" height="392"></p>
@@ -1873,7 +1873,7 @@
 <dd class="d1">
 	<div>
 		<p>2026/12/XX 4.35 </p>
-		<p><b>概要</b><br>4.34で入った、モディファイヤキーを押し直すタイミングの不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある、以前からの不具合を修正しました。</p>
+		<p><b>概要</b><br>Windowsの入力言語によってキーの割り当てを変えられるモディファイヤ HKL0- から HKL7- と、ウィンドウごとにIMEの状態を覚える <code>def option ImeMemory</code> を追加しました。4.34で入った、モディファイヤキーを押し直すタイミングの不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある不具合と、&amp;SetImeString でアプリが異常終了したり「のどか」が止まったりすることがある不具合という、以前からの不具合を修正しました。</p>
 
     <h4>(1) モディファイヤキーの押し直しを待つように修正</h4>
     <p>4.34で、アクションが離したモディファイヤキーを、キーを離したときにすぐ押し直すようにしたため、Ctrlの2回押しで起動するアプリ(Cliborなど)が誤って起動することがありました。例えば、Ctrl+DにDeleteを割り当てていると、Ctrlを押したままDを押して離し、続けてCtrlを離したときに、Ctrlの2回押しと判定されていました。</p>
@@ -1884,7 +1884,7 @@
     <p>ダミーを、仮想キーが割り当てられていないキー(スキャンコード0x74)に変更しました。文字は入力されず、IMEの状態や入力言語も変わりません。</p>
 
     <h4>(3) 入力言語を示すモディファイヤ HKL0- から HKL7- の追加</h4>
-    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。設定例は contrib の input-locale-sample.nodoka です。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
 
     <h4>(4) ウィンドウごとのIMEの状態の記憶</h4>
     <p>ウィンドウを切り替えて戻ったときに、IMEのON/OFFと入力モードを元に戻せるようにしました。<code>def option ImeMemory = window</code> でウィンドウごとに覚え、<code>carry</code> で直前の状態を引き継ぎます。既定では動作しません。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_ImeMemory">カスタマイズ方法のヘルプ</a>をご覧ください。</p>

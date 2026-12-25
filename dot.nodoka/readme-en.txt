@@ -47,7 +47,7 @@ From the page below, download and install the x64 or x86 file according to your 
 
 Then restart Windows. Running the setup while Nodoka is not running helps prevent installation failure.
 
-Run either `nodoka-4.34_sample_setup.exe` (trial version) or `nodoka-4.34_setup.exe` (full version) with administrator privileges.
+Run either `nodoka-4.35_sample_setup.exe` (trial version) or `nodoka-4.35_setup.exe` (full version) with administrator privileges.
 
 The device driver is installed during setup. A confirmation dialog may appear if necessary.
 
@@ -176,7 +176,7 @@ Also, to KOBAYASHI Yoshiaki, who developed YAMY, my sincere thanks.
 
 **Summary**
 
-Fixed a bug introduced in 4.34 in the timing of re-pressing a modifier key. Also fixed a long-standing bug where releasing Alt/Win could switch the input language.
+Added the `HKL0-` to `HKL7-` modifiers, which let key assignments depend on the Windows input language, and `def option ImeMemory`, which remembers the IME status of each window. Fixed a bug introduced in 4.34 in the timing of re-pressing a modifier key. Also fixed two long-standing bugs: releasing Alt/Win could switch the input language, and `&SetImeString` could crash the receiving application or stop Nodoka.
 
 #### (1) Modifier keys are now re-pressed after a wait
 
