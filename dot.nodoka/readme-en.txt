@@ -172,35 +172,55 @@ Also, to KOBAYASHI Yoshiaki, who developed YAMY, my sincere thanks.
 
 ## 6. Release Notes
 
-### 2026-12-XX 4.35
+### 2026-12-28 4.35
 
 **Summary**
 
-Added the `HKL0-` to `HKL7-` modifiers, which let key assignments depend on the Windows input language, and `def option ImeMemory`, which remembers the IME status of each window. Fixed a bug introduced in 4.34 in the timing of re-pressing a modifier key. Also fixed two long-standing bugs: releasing Alt/Win could switch the input language, and `&SetImeString` could crash the receiving application or stop Nodoka.
+New features: Added the `HKL0-` to `HKL7-` modifiers, which let key assignments depend on the Windows input language, and `def option ImeMemory`, which remembers the IME status of each window.
 
-#### (1) Modifier keys are now re-pressed after a wait
+Fixes: Fixed two bugs introduced in 4.34: the timing of re-pressing a modifier key, and Nodoka terminating unexpectedly when `SEL-` is used. Also fixed two long-standing bugs: releasing Alt/Win could switch the input language, and `&SetImeString` could crash the receiving application or stop Nodoka. In addition, fixed Win and other modifier keys remaining stuck down in LL hook mode, and the Scancode Map change failing on ARM64.
+
+**New features**
+
+#### (1) Added the `HKL0-` to `HKL7-` modifiers (input language)
+
+Key assignments can now depend on the Windows input language. `def option InputLocale` assigns input languages to `HKL0-` to `HKL7-`, for example `def option InputLocale = HKL2 0x0409` (language ID) or `HKL1 0x04110411` (HKL). Write `def option InputLocale = HKL1 0` first and reload: the installed input languages are listed in the log window. See `input-locale-sample.nodoka` in contrib.
+
+#### (2) Remembering the IME status of each window
+
+When you switch windows and come back, the IME ON/OFF status and input mode can now be restored. `def option ImeMemory = window` remembers them for each window, and `carry` carries the last status over to the next window. It is off by default. For about 0.2 second (sometimes 0.5 second) after a switch, characters may still be typed with the status of the previous window.
+
+**Fixes**
+
+#### (3) Modifier keys are now re-pressed after a wait
 
 In 4.34, a modifier key that an action released was pressed again as soon as the key was released. Because of this, applications started by pressing Ctrl twice (such as Clibor) could start by mistake. For example, with Delete assigned to Ctrl+D, pressing and releasing D while holding Ctrl and then releasing Ctrl was detected as pressing Ctrl twice.
 
 Nodoka now waits a set time (600 ms by default) after the modifier key is released before pressing it again, and does not press it again if another key is pressed in the meantime. The wait can be changed with `def option ModifierRepressDelay`; 0 means the key is never pressed again. See the customization help for details.
 
-#### (2) Fixed the input language switching when Alt/Win is released
+#### (4) Fixed the input language switching when Alt/Win is released
 
 When Alt/Win is released for an action, Nodoka presses and releases a dummy key just before, so that the menu bar or the Start menu does not open. Until now, Shift was used as the dummy, so on systems where Alt+Shift switches the input language, the input language could switch (for example, pressing Alt+F10 with `A-F10 = _3`). This behavior was inherited from Madousai no Yuutsu, and it became more frequent in 4.34, which also uses the dummy when a re-pressed Alt/Win is released.
 
 The dummy is now a key that has no virtual key assigned (scan code 0x74). It types no character and changes neither the IME status nor the input language.
 
-#### (3) Added the `HKL0-` to `HKL7-` modifiers (input language)
-
-Key assignments can now depend on the Windows input language. `def option InputLocale` assigns input languages to `HKL0-` to `HKL7-`, for example `def option InputLocale = HKL2 0x0409` (language ID) or `HKL1 0x04110411` (HKL). Write `def option InputLocale = HKL1 0` first and reload: the installed input languages are listed in the log window. See `input-locale-sample.nodoka` in contrib.
-
-#### (4) Remembering the IME status of each window
-
-When you switch windows and come back, the IME ON/OFF status and input mode can now be restored. `def option ImeMemory = window` remembers them for each window, and `carry` carries the last status over to the next window. It is off by default. For about 0.2 second (sometimes 0.5 second) after a switch, characters may still be typed with the status of the previous window.
-
 #### (5) Fixed bugs in `&SetImeString`
 
 The receiving application could crash, because the text was written beyond the allocated memory. Also, Nodoka could stop and block all key input when the application did not receive the text. Nodoka now gives up after 0.5 second.
+
+#### (6) Fixed Nodoka terminating unexpectedly when `SEL-` is used
+
+In 4.34, when the settings file used `SEL-`, Nodoka could terminate unexpectedly while the focus was on a control with a very long class name.
+
+Nodoka also no longer terminates when an error of the same kind occurs. Instead, it leaves a record in `%TEMP%\nodoka_invalid_param_<process ID>.log`. If you find this file, please let us know.
+
+#### (7) Fixed modifier keys remaining stuck down in LL hook mode
+
+In LL hook mode (`-k`), the Win key could remain stuck down, for example after opening the Run dialog with Win+R. This happened when Nodoka did not receive the key press but did receive the release, which left the key down on the Windows side. The fix covers Shift, Ctrl, Alt, and Win.
+
+#### (8) Fixed the Scancode Map change failing on ARM64
+
+On ARM64, changing the Scancode Map with the startup argument `-n` failed with error code 1022.
 
 ### 2026-12-16 4.34
 

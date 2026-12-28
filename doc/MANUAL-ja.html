@@ -235,10 +235,10 @@
 			<li><font face="ＭＳ Ｐゴシック"><a name="高整合性(高IL)版">高整合性(高IL)版</a><br>キーボードLLフック版を用いる場合、Windows 
 			8において、Win-Xや、Alt-Tabなどが押しても機能しないことを対策するHIL版です。上記の機能制限版と排他選択となります。なお、管理者権限が必要となるので、スタートアップに登録にチェックして、スタートアップに登録されていても、Windows起動時に
 			「のどか」を起動できないという制限があります。
-			それを回避するには、デスクトップに登録されたアイコンを管理者権限で実行するか、タスクスケジューラに登録するなどが必要となります。<br>　</font></li>
+			それを回避するには、デスクトップに登録されたアイコンを管理者権限で実行するか、タスクスケジューラに登録するなどが必要となります。(<a href="#BUGS_TaskScheduler">タスクスケジューラに登録するときの注意</a>)<br>　</font></li>
 			<li><font face="ＭＳ Ｐゴシック"><a name="ScancodeMap変更">ScancodeMap変更</a><br>ScancodeMap変更機能を有効にするために起動オプションである<a target="_self" href="CUSTOMIZE-ja.html#-n"> -n
 			</a>をスタートメニューや、スタートアップに登録されたショートカットに設定します。<br>
-			<a target="_self" href="CUSTOMIZE-ja.html#option_keyboardLLhook">キーボードLLフック機能</a>を使う場合には、チェックすると良いでしょう。<br>なお、本機能は管理者権限が必要なため、スタートアップでの自動実行では失敗します。デスクトップに登録されたアイコンを管理者権限で実行するか、スケジューラに登録するなどが必要となります。<br>　</font></li>
+			<a target="_self" href="CUSTOMIZE-ja.html#option_keyboardLLhook">キーボードLLフック機能</a>を使う場合には、チェックすると良いでしょう。<br>なお、本機能は管理者権限が必要なため、スタートアップでの自動実行では失敗します。デスクトップに登録されたアイコンを管理者権限で実行するか、タスクスケジューラに登録するなどが必要となります。(<a href="#BUGS_TaskScheduler">タスクスケジューラに登録するときの注意</a>)<br>　</font></li>
 			<li><font face="ＭＳ Ｐゴシック">キーボードの種類<br>日本語キーボードの場合には、日本語109(106)キーボードを、また英語キーボードの場合には、英語104(101)キーボードを選択してください。<br>以前のインストールの際、異なる配列のままインストールして、アンインストールしていない場合、以前の設定を引き継ぐので、ここで正しく選択しても、設定ダイアログのデフォルトの設定は変更されません。以前とは異なる配列のキーボードを使うケースと同じなので、<a href="#FAQ15">FAQをご覧いただき、修正されることをお勧めします</a>。<br>アンインストールされて、インストールされた場合には、この問題は発生しません。<br>また、<a href="#Windows側の問題で、正しくキーボードドライバが設定されないことがある">異なるキーボード配列のまま、Windowsが設定されている場合には、混乱が生じるので、FAQをご覧いただき、先に解決されることをお勧めします。</a><br>　</font></li>
 		</ul></li>
 		<li><font face="ＭＳ Ｐゴシック">インストールが終わったらPCを再起動してください。<br>
@@ -1454,6 +1454,21 @@
 			<span style="font-weight: 400"><font color="#000000">
 			<a target="_self" href="CUSTOMIZE-ja.html#-m">起動時引数-m 引数</a>により Mouse 
 		LL Hookを有効にした場合、UACの確認ダイアログが押せないことがあります。</font></span></span></font><li>
+			<font face="ＭＳ Ｐゴシック"><span class="bug">[仕様]</span>
+			<a name="BUGS_TaskScheduler">タスクスケジューラから nodoka64.exe を直接起動できません。</a>(4.31以降で報告あり)「要求された操作には管理者特権が必要です(0x800702E4)」となります。
+			nodoka64.exe のマニフェストに uiAccess=true の指定があるためです。次のどちらかの方法で起動してください。<br>
+			　(1) PowerShell を経由して起動する。タスクの「操作」で、「プログラム/スクリプト」に <code>powershell.exe</code> を、「引数の追加」に次の1行を指定します。<br>
+			　　<code>-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command &quot;Start-Process -FilePath 'C:\Program Files\nodoka\nodoka64.exe'&quot;</code><br>
+			　　Windows の管理者保護が有効な場合も、タスクの「最上位の特権で実行する」をチェックしておくと、UAC の確認ダイアログを表示せずに起動できます。<br>
+			　(2) uiAccess=false とした <a target="_self" href="CUSTOMIZE-ja.html#uiAccess=false">nodoka64_nua.exe</a> を使う。タスクスケジューラから直接起動できますが、「のどか」と権限の異なるウィンドウの情報は取得できなくなります。<br>
+			　<a target="_blank" href="https://github.com/Applet-LLC/nodoka4/issues/26">Issue #26</a></font><li>
+			<font face="ＭＳ Ｐゴシック"><span class="bug">[仕様]</span>
+			<a name="BUGS_ScancodeMap">レジストリの Scancode Map によるキーの置き換えを併用している場合、使用するデバイスドライバによって、「のどか」のキー割り当てとの順番が変わります。</a>Scancode Map による置き換えは、Windows の kbdclass ドライバが行うためです。<br>
+			　・nodokad2.sys (x64版4.32以降の既定、ARM64版): 「のどか」が先、Scancode Map が後です。<br>
+			　・nodokad.sys (4.31以前、x86版): Scancode Map が先、「のどか」が後です。<br>
+			　・<a target="_self" href="CUSTOMIZE-ja.html#option_keyboardLLhook">キーボードLLフック</a>利用時: Scancode Map が先、「のどか」が後です。これまでと変わらず、起動時引数 <a target="_self" href="CUSTOMIZE-ja.html#-n">-n</a> による ScancodeMap の変更も有効です。<br>
+			　例えば、Scancode Map で CapsLock を左Ctrl に置き換えている場合、設定ファイルでそのキーを、nodokad2.sys では CapsLock(英数)として、それ以外では左Ctrl として扱います。4.31以前から更新して、キー割り当てが意図どおりに動かなくなった場合は、設定ファイルか Scancode Map を見直してください。<br>
+			　<a target="_blank" href="https://github.com/Applet-LLC/nodoka4/issues/23">Issue #23</a></font><li>
 			<font face="ＭＳ Ｐゴシック"><span class="bug">[バグ] </span>設定ダイアログにて、ファイル編集ボタンを押したとき、あるいは設定の編集ダイアログで、参照ボタンを押したとき、異様に時間がかかることがあります。</font><li>
 			<font face="ＭＳ Ｐゴシック"><span class="bug">[バグ]
 		</span>モディファイヤーキー(シフトやコントロールキーなど)が押したままとなります。<a target="_self" href="CUSTOMIZE-ja.html#option_checkmodifier">def option CheckModifier</a>などのワークアラウンドの使用をご検討ください。　なお、通常その場合には、シフトキーやコントロールキーを押せば治ります。</font><li>
@@ -1872,25 +1887,41 @@
 		<dt class="h1"><font face="ＭＳ Ｐゴシック"><a name="HISTORY">１６. 改版履歴　history</a></font>
 <dd class="d1">
 	<div>
-		<p>2026/12/XX 4.35 </p>
-		<p><b>概要</b><br>Windowsの入力言語によってキーの割り当てを変えられるモディファイヤ HKL0- から HKL7- と、ウィンドウごとにIMEの状態を覚える <code>def option ImeMemory</code> を追加しました。4.34で入った、モディファイヤキーを押し直すタイミングの不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある不具合と、&amp;SetImeString でアプリが異常終了したり「のどか」が止まったりすることがある不具合という、以前からの不具合を修正しました。</p>
+		<p>2026/12/28 4.35 </p>
+		<p><b>概要</b></p>
+		<p>機能追加: Windowsの入力言語によってキーの割り当てを変えられるモディファイヤ HKL0- から HKL7- と、ウィンドウごとにIMEの状態を覚える <code>def option ImeMemory</code> を追加しました。</p>
+		<p>修正: 4.34で入った、モディファイヤキーを押し直すタイミングの不具合と、SEL- を使っていると「のどか」が突然終了することがある不具合を修正しました。また、Alt/Winを離すときに入力言語が切り替わることがある不具合と、&amp;SetImeString でアプリが異常終了したり「のどか」が止まったりすることがある不具合という、以前からの不具合を修正しました。このほか、キーボードLLフック利用時にWinキーなどが押されたままになることがある不具合、ARM64環境でScancodeMapの変更に失敗する不具合を修正しました。</p>
 
-    <h4>(1) モディファイヤキーの押し直しを待つように修正</h4>
+    <p><b>機能追加</b></p>
+
+    <h4>(1) 入力言語を示すモディファイヤ HKL0- から HKL7- の追加</h4>
+    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。設定例は contrib の input-locale-sample.nodoka です。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <h4>(2) ウィンドウごとのIMEの状態の記憶</h4>
+    <p>ウィンドウを切り替えて戻ったときに、IMEのON/OFFと入力モードを元に戻せるようにしました。<code>def option ImeMemory = window</code> でウィンドウごとに覚え、<code>carry</code> で直前の状態を引き継ぎます。既定では動作しません。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_ImeMemory">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
+
+    <p><b>修正</b></p>
+
+    <h4>(3) モディファイヤキーの押し直しを待つように修正</h4>
     <p>4.34で、アクションが離したモディファイヤキーを、キーを離したときにすぐ押し直すようにしたため、Ctrlの2回押しで起動するアプリ(Cliborなど)が誤って起動することがありました。例えば、Ctrl+DにDeleteを割り当てていると、Ctrlを押したままDを押して離し、続けてCtrlを離したときに、Ctrlの2回押しと判定されていました。</p>
     <p>モディファイヤキーを離してから一定時間(既定600ms)が経つまで押し直しを待ち、その間に別のキーが押された場合は押し直さないようにしました。待つ時間は <code>def option ModifierRepressDelay</code> で変更できます。0を指定すると押し直しません。詳しくは、<a href="CUSTOMIZE-ja.html#ModifierRepressDelay">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
 
-    <h4>(2) Alt/Winを離すときに入力言語が切り替わる不具合の修正</h4>
+    <h4>(4) Alt/Winを離すときに入力言語が切り替わる不具合の修正</h4>
     <p>アクションのためにAlt/Winを離すとき、メニューバーやスタートメニューが開かないよう、直前にダミーのキーを押して離しています。これまではダミーにShiftを使っていたため、Alt+Shiftの入力言語切り替えが有効な環境では、入力言語が切り替わることがありました。(例: <code>A-F10 = _3</code> のとき、Alt+F10を押す)「窓使いの憂鬱」から引き継いだ動作で、4.34で押し直したAlt/Winを離すときにもダミーを使うようになったため、起きやすくなっていました。</p>
     <p>ダミーを、仮想キーが割り当てられていないキー(スキャンコード0x74)に変更しました。文字は入力されず、IMEの状態や入力言語も変わりません。</p>
 
-    <h4>(3) 入力言語を示すモディファイヤ HKL0- から HKL7- の追加</h4>
-    <p>Windowsの入力言語によって、キーの割り当てを変えられるようにしました。<code>def option InputLocale</code> で、HKL0- から HKL7- に入力言語を割り当てます。設定例は contrib の input-locale-sample.nodoka です。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_InputLocale">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
-
-    <h4>(4) ウィンドウごとのIMEの状態の記憶</h4>
-    <p>ウィンドウを切り替えて戻ったときに、IMEのON/OFFと入力モードを元に戻せるようにしました。<code>def option ImeMemory = window</code> でウィンドウごとに覚え、<code>carry</code> で直前の状態を引き継ぎます。既定では動作しません。詳しくは、<a href="CUSTOMIZE-ja.html#def_option_ImeMemory">カスタマイズ方法のヘルプ</a>をご覧ください。</p>
-
     <h4>(5) &amp;SetImeString の不具合の修正</h4>
     <p>文字列を受け取るアプリの側で、確保した範囲を超えてメモリーに書き込み、アプリが異常終了することがある不具合を修正しました。また、アプリが文字列を受け取らないときに「のどか」が止まり、キーを入力できなくなることがある不具合を修正しました。0.5秒待っても受け取られないときは、入力をあきらめます。</p>
+
+    <h4>(6) SEL- を使っていると「のどか」が突然終了することがある不具合の修正</h4>
+    <p>4.34で、設定ファイルに SEL- を書いていると、クラス名がとても長いコントロールにフォーカスがあるときに、「のどか」が突然終了することがある不具合を修正しました。</p>
+    <p>また、これと同じ種類のエラーが起きても「のどか」が終了しないようにしました。そのときは、記録を <code>%TEMP%\nodoka_invalid_param_&lt;プロセスID&gt;.log</code> に残します。このファイルが作られていたら、お知らせください。</p>
+
+    <h4>(7) キーボードLLフック利用時に、モディファイヤキーが押されたままになる不具合の修正</h4>
+    <p><a href="CUSTOMIZE-ja.html#option_keyboardLLhook">キーボードLLフック</a>利用時に、Win+Rで「ファイル名を指定して実行」を開いた後などに、Winキーが押されたままになることがある不具合に対処しました。キーを押したことが「のどか」に伝わらず、離したことだけが伝わった場合に、Windows側でキーが押されたまま残っていました。Shift、Ctrl、Alt、Winが対象です。</p>
+
+    <h4>(8) ARM64環境で、ScancodeMapの変更に失敗する不具合の修正</h4>
+    <p>ARM64環境で、起動時引数 <a href="CUSTOMIZE-ja.html#-n">-n</a> によるScancodeMapの変更が、エラーコード1022で失敗する不具合を修正しました。</p>
 	</div>
 
 	<br><br>
