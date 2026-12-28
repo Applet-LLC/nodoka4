@@ -1,6 +1,6 @@
 # About Nodoka, a General-Purpose Keybinding Remapping Software
 
-https://appletllc.com/  appletllc@gmail.com 2026-12-16
+https://appletllc.com/  appletllc@gmail.com 2026-12-28
 
 ## 1. Overview
 

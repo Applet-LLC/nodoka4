@@ -1,6 +1,6 @@
 汎用キーバインディング変更ソフト「のどか」について
 
-https://appletllc.com/ appletllc@gmail.com 2026-12-16
+https://appletllc.com/ appletllc@gmail.com 2026-12-28
 
 
 1. 概要
